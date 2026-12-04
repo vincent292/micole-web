@@ -755,6 +755,10 @@ export function Landing() {
               <a href="#planes">Planes</a>
               <Link to="/login">Ingresar a MiCole</Link>
               <a href="#preguntas">Preguntas frecuentes</a>
+              <Link to="/privacidad">Privacidad</Link>
+              <Link to="/terminos">Términos</Link>
+              <Link to="/eliminar-cuenta">Eliminar cuenta</Link>
+              <Link to="/soporte">Soporte</Link>
             </div>
             <div className="footer-bottom">
               <small>

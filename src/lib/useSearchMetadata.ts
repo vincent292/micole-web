@@ -6,11 +6,23 @@ export function useSearchMetadata() {
   useEffect(()=>{
     const configured = import.meta.env.VITE_SITE_URL;
     let origin='';try{origin=configured?new URL(configured).origin:'';}catch{/* No index until the public domain is configured. */}
-    const visible = pathname==='/' && !new URLSearchParams(search).has('code') && !hash.includes('access_token=') && import.meta.env.VITE_PUBLIC_DEMO!=='true' && import.meta.env.VITE_APP_MODE==='live' && origin===window.location.origin;
+    const legalTitles: Record<string, string> = {
+      '/privacidad': 'Política de Privacidad | MiCole',
+      '/privacy-policy': 'Política de Privacidad | MiCole',
+      '/terminos': 'Términos y Condiciones | MiCole',
+      '/terms': 'Términos y Condiciones | MiCole',
+      '/eliminar-cuenta': 'Eliminación de Cuenta y Datos | MiCole',
+      '/delete-account': 'Eliminación de Cuenta y Datos | MiCole',
+      '/soporte': 'Soporte y Seguridad | MiCole',
+      '/support': 'Soporte y Seguridad | MiCole',
+    };
+    const isLegalPage = Object.prototype.hasOwnProperty.call(legalTitles, pathname);
+    const livePublicOrigin = import.meta.env.VITE_PUBLIC_DEMO!=='true' && import.meta.env.VITE_APP_MODE==='live' && origin===window.location.origin;
+    const visible = pathname==='/' && !new URLSearchParams(search).has('code') && !hash.includes('access_token=') && livePublicOrigin;
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if(!robots){robots=document.createElement('meta');robots.name='robots';document.head.append(robots);}
-    robots.content=visible?'index, follow, max-image-preview:large':'noindex, nofollow';
-    document.title=visible?meta.title:import.meta.env.VITE_PUBLIC_DEMO==='true'?'Demo MiCole · Explora tu comunidad':pathname.startsWith('/instituciones/')?'Instituciones | MiCole':pathname==='/login'?'Ingresar | MiCole':'MiCole · Espacio privado';
+    robots.content=(visible || (isLegalPage && livePublicOrigin))?'index, follow, max-image-preview:large':'noindex, nofollow';
+    document.title=visible?meta.title:isLegalPage?legalTitles[pathname]:import.meta.env.VITE_PUBLIC_DEMO==='true'?'Demo MiCole · Explora tu comunidad':pathname.startsWith('/instituciones/')?'Instituciones | MiCole':pathname==='/login'?'Ingresar | MiCole':'MiCole · Espacio privado';
     document.querySelectorAll('link[rel="canonical"],meta[property^="og:"],meta[name^="twitter:"],#micole-search-schema').forEach(node=>{
       // Private SPA routes never retain public sharing or structured metadata.
       if(!visible)node.remove();

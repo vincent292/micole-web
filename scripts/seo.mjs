@@ -42,7 +42,7 @@ export function seoFiles(html, meta, { siteUrl = '', demo = false, preview = fal
     index: clean.replace('</head>', `${indexable?publicHead:privateHead}\n</head>`).replace('<div id="root"></div>', `<div id="root">${indexable ? landingHtml : ''}</div>`),
     app: clean.replace('</head>', `${privateHead}\n</head>`),
     robots: indexable ? `User-agent: *\nAllow: /\n\n# Las rutas privadas responden con noindex y mantienen su autenticación.\nSitemap: ${origin}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n',
-    sitemap: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${indexable?`\n  <url><loc>${escape(origin)}/</loc></url>\n`:''}</urlset>\n`,
+    sitemap: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${indexable?`\n  <url><loc>${escape(origin)}/</loc></url>\n  <url><loc>${escape(origin)}/privacidad</loc></url>\n  <url><loc>${escape(origin)}/terminos</loc></url>\n  <url><loc>${escape(origin)}/eliminar-cuenta</loc></url>\n  <url><loc>${escape(origin)}/soporte</loc></url>\n`:''}</urlset>\n`,
     indexable
   };
 }

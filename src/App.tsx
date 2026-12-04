@@ -15,6 +15,10 @@ const PaymentLinkPage = lazy(() => import("./features/public/PaymentLinkPage").t
 const RegistrationPage = lazy(() => import('./features/public/RegistrationPage').then(module=>({default:module.RegistrationPage})));
 const WorkspaceApp = lazy(() => import("./WorkspaceApp"));
 const InstitutionPage = lazy(() => import("./features/public/InstitutionPage").then(module => ({ default: module.InstitutionPage })));
+const PrivacyPolicyPage = lazy(() => import("./features/public/LegalPages").then(module => ({ default: module.PrivacyPolicyPage })));
+const TermsPage = lazy(() => import("./features/public/LegalPages").then(module => ({ default: module.TermsPage })));
+const AccountDeletionPage = lazy(() => import("./features/public/LegalPages").then(module => ({ default: module.AccountDeletionPage })));
+const SupportPage = lazy(() => import("./features/public/LegalPages").then(module => ({ default: module.SupportPage })));
 const legacyPages = new Set([
   "overview",
   "schools",
@@ -55,6 +59,10 @@ export default function App() {
       );
     return <Landing />;
   }
+  if (location.pathname === "/privacidad" || location.pathname === "/privacy-policy") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando política de privacidad…</p></main>}><PrivacyPolicyPage /></Suspense>;
+  if (location.pathname === "/terminos" || location.pathname === "/terms") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando términos de uso…</p></main>}><TermsPage /></Suspense>;
+  if (location.pathname === "/eliminar-cuenta" || location.pathname === "/delete-account") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando eliminación de cuenta…</p></main>}><AccountDeletionPage /></Suspense>;
+  if (location.pathname === "/soporte" || location.pathname === "/support") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando soporte…</p></main>}><SupportPage /></Suspense>;
   if (location.pathname.startsWith("/pago/")) return <Suspense fallback={<main className="loading-screen">Cargando pago…</main>}><PaymentLinkPage /></Suspense>;
   if (location.pathname.startsWith('/matricula/')) return <Suspense fallback={<main className="loading-screen">Preparando inscripción…</main>}><RegistrationPage/></Suspense>;
   if (location.pathname.startsWith("/instituciones/")) return <Suspense fallback={<main className="loading-screen"><Brand /><p>Preparando la institución…</p></main>}><InstitutionPage /></Suspense>;
