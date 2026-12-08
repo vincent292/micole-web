@@ -19,4 +19,4 @@
 .sidebar-platform-credit{display:flex;align-items:center;gap:6px;margin-top:9px;color:#718394;font-size:9px;line-height:1.5}
 .sidebar .sidebar-platform-credit .micole-logo{display:block;width:58px;height:auto;max-height:22px;opacity:.82}
 .institution-branded .school-identity{color:var(--institution-sidebar-ink)}
-@media(max-width:760px){.sidebar .brand.brand-institution .mobile-close{position:absolute;right:8px;top:7px;width:30px;height:30px;min-width:30px;min-height:30px;z-index:2;background:transparent;color:var(--institution-sidebar-ink,#52677b)}.school-identity{padding-top:37px}.school-identity-home{grid-template-columns:76px minmax(0,1fr)}.school-identity-logo{width:76px;height:76px}.school-identity-copy>strong{font-size:16px}}
+@media(max-width:900px){.sidebar .brand.brand-institution .mobile-close{position:absolute;right:5px;top:4px;width:44px;height:44px;min-width:44px;min-height:44px;z-index:2;background:transparent;color:var(--institution-sidebar-ink,#52677b)}.school-identity{padding-top:49px}.school-identity-home{grid-template-columns:76px minmax(0,1fr)}.school-identity-logo{width:76px;height:76px}.school-identity-copy>strong{font-size:16px}}

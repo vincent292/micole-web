@@ -1,4 +1,6 @@
 import { AttendanceWeekSheet } from "./AttendanceWeekSheet";
+import { AttendancePeriodFields } from "./AttendancePeriodFields";
+import { AttendanceCalendar } from "../components/AttendanceCalendar";
 import { useAttendanceWeek } from "../lib/useAttendanceWeek";
 import {
   moveAttendanceDay,
@@ -45,7 +47,8 @@ export function StudentAttendance({
   role,
   identity,
   student,
-}: PageProps) {
+  showTitle = true,
+}: PageProps & { showTitle?: boolean }) {
   const location = useLocation();
   const family = role === "guardian";
   const rooms = store.data.classrooms.filter(
@@ -66,6 +69,10 @@ export function StudentAttendance({
     [search, setSearch] = useState(""),
     [status, setStatus] = useState("");
   const [order, setOrder] = useState<AttendanceSort>("lastName");
+  const [historyPartial, setHistoryPartial] = useState("");
+  const [historyView, setHistoryView] = useState<"calendar" | "list">(
+    family ? "calendar" : "list",
+  );
   const room = rooms.find((r) => r.id === roomId) || rooms[0];
   const {
     data,
@@ -94,6 +101,7 @@ export function StudentAttendance({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const dirty = !!data && canMark && draft?.key === key && !confirmed;
+  const partial = dirty && draft.partial !== undefined ? draft.partial : data?.session?.partial_no ?? null;
   const marks = data
     ? attendanceMarks(data, day, dirty ? draft.marks : undefined)
     : [];
@@ -123,6 +131,7 @@ export function StudentAttendance({
       key,
       revision: dirty ? draft.revision : data.session?.revision || 0,
       marks: marks.map((m) => (m.studentId === id ? { ...m, ...value } : m)),
+      partial,
     });
   }
   function navigate(task: () => void) {
@@ -149,6 +158,7 @@ export function StudentAttendance({
         p_confirm: final,
         p_reason: "",
         p_permission_revision: data.permissionRevision || null,
+        ...(data.period ? { p_partial: partial } : {}),
       };
       const result = await rpc<{ notifications: number }>(
         "save_student_attendance",
@@ -179,7 +189,7 @@ export function StudentAttendance({
   function download() {
     const a = document.createElement("a"),
       url = URL.createObjectURL(
-        new Blob([attendanceCsv(data?.records || [])], {
+        new Blob([attendanceCsv(history, history.some(record => !!record.term))], {
           type: "text/csv;charset=utf-8",
         }),
       );
@@ -220,12 +230,14 @@ export function StudentAttendance({
     (r) =>
       r.confirmed &&
       (!status || r.status === status) &&
+      (!historyPartial || String(r.partial ?? "") === historyPartial) &&
       (!search ||
         r.studentName.toLocaleLowerCase().includes(search.toLocaleLowerCase())),
   );
+  const historyPartials = [...new Set(data?.records.filter(record => record.confirmed).flatMap(record => record.partial ? [record.partial] : []))].sort((a, b) => a - b);
   return (
     <>
-      <SectionTitle
+      {showTitle && <SectionTitle
         title={family ? "Asistencia de mi hijo/a" : "Asistencia de alumnos"}
         subtitle={
           family
@@ -234,7 +246,7 @@ export function StudentAttendance({
               ? "Consulta la asistencia y sus justificativos. Solo el docente asignado puede marcar y corregir."
               : "Revisa los permisos de las familias, pasa lista y confirma al terminar."
         }
-      />
+      />}
       <div className="attendance-toolbar">
         <Field label="Aula" name="attendanceRoom">
           <select
@@ -279,6 +291,10 @@ export function StudentAttendance({
           Actualizar
         </Button>
       </div>
+      {tab === "register" && data?.period && <AttendancePeriodFields name="dailyAttendance" period={data.period}
+        partial={partial} disabled={busy} onChange={canMark && !confirmed ? (value) => setDraft({
+          key, revision: dirty ? draft.revision : data.session?.revision || 0, marks, partial: value,
+        }) : undefined} />}
       {!family && (
         <div
           className="attendance-tabs"
@@ -344,6 +360,7 @@ export function StudentAttendance({
                 key,
                 revision: dirty ? draft.revision : data.session?.revision || 0,
                 marks: next,
+                partial,
               });
           }}
         />
@@ -394,6 +411,7 @@ export function StudentAttendance({
                           ...m,
                           status: m.status || "present",
                         })),
+                        partial,
                       });
                       setNotice("");
                     }}
@@ -612,55 +630,94 @@ export function StudentAttendance({
                       ))}
                     </select>
                   </Field>
+                  {(historyPartials.length > 0 || historyPartial) && <Field label="Parcial" name="attendanceHistoryPartial">
+                    <select id="attendanceHistoryPartial" value={historyPartial} onChange={event => setHistoryPartial(event.target.value)}>
+                      <option value="">Todos los parciales</option>
+                      {historyPartials.map(value => <option key={value} value={value}>Parcial {value}</option>)}
+                    </select>
+                  </Field>}
                   <Button
                     icon={Download}
                     variant="secondary"
-                    disabled={!data.records.some((r) => r.confirmed)}
+                    disabled={!history.length}
                     onClick={download}
                   >
                     Exportar CSV
                   </Button>
                 </div>
-                <div className="attendance-summary">
-                  {Object.entries(attendanceCounts(history))
-                    .filter(([k]) => k !== "pending")
-                    .map(([k, n]) => (
-                      <span key={k}>
-                        {n}{" "}
-                        {attendanceLabels[
-                          k as AttendanceStatus
-                        ].toLocaleLowerCase()}
-                      </span>
-                    ))}
-                </div>
-                {history.length ? (
-                  <div className="attendance-list">
-                    {history.map((r) => (
-                      <article
-                        key={r.id}
-                        className={`attendance-history attendance-${r.status}`}
-                      >
-                        <div>
-                          <b>{dateLabel(r.date)}</b>
-                          <span>{r.studentName}</span>
-                        </div>
-                        <strong>
-                          {r.status ? attendanceLabels[r.status] : "Sin marcar"}
-                        </strong>
-                        {r.correctionId && (
-                          <small>
-                            Corrección con justificativo · consulta el historial
-                          </small>
-                        )}
-                        {r.note && <p>{r.note}</p>}
-                      </article>
-                    ))}
+                {family && (
+                  <div className="attendance-tabs" role="tablist" aria-label="Formato del historial">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={historyView === "calendar"}
+                      className={historyView === "calendar" ? "active" : undefined}
+                      onClick={() => setHistoryView("calendar")}
+                    >
+                      Calendario
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={historyView === "list"}
+                      className={historyView === "list" ? "active" : undefined}
+                      onClick={() => setHistoryView("list")}
+                    >
+                      Lista
+                    </button>
                   </div>
-                ) : (
-                  <Empty
-                    title="Sin registros confirmados"
-                    subtitle="No se presume una falta si no se pasó lista. Selecciona otro mes para consultar el historial."
+                )}
+                {family && historyView === "calendar" ? (
+                  <AttendanceCalendar
+                    month={day.slice(0, 7) + "-01"}
+                    records={history}
+                    studentName={student ? `${student.firstName} ${student.lastName}` : undefined}
                   />
+                ) : (
+                  <>
+                    <div className="attendance-summary">
+                      {Object.entries(attendanceCounts(history))
+                        .filter(([k]) => k !== "pending")
+                        .map(([k, n]) => (
+                          <span key={k}>
+                            {n}{" "}
+                            {attendanceLabels[
+                              k as AttendanceStatus
+                            ].toLocaleLowerCase()}
+                          </span>
+                        ))}
+                    </div>
+                    {history.length ? (
+                      <div className="attendance-list">
+                        {history.map((r) => (
+                          <article
+                            key={r.id}
+                            className={`attendance-history attendance-${r.status}`}
+                          >
+                            <div>
+                              <b>{dateLabel(r.date)}</b>
+                              <span>{r.studentName}</span>
+                            </div>
+                            <strong>
+                              {r.status ? attendanceLabels[r.status] : "Sin marcar"}
+                            </strong>
+                            {r.term && <small>{r.term}{r.partial ? ` · Parcial ${r.partial}` : ""}</small>}
+                            {r.correctionId && (
+                              <small>
+                                Corrección con justificativo · consulta el historial
+                              </small>
+                            )}
+                            {r.note && <p>{r.note}</p>}
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <Empty
+                        title="Sin registros confirmados"
+                        subtitle="No se presume una falta si no se pasó lista. Selecciona otro mes para consultar el historial."
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}

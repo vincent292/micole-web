@@ -188,7 +188,6 @@ export async function loadData(platform = false, student = false, collections?: 
       .filter(table => !wanted || wanted.has(table))
       .filter(table => table!=="demoRequests" || platform)
       .filter(table => !["schoolReceipts", "invoiceRequests"].includes(table))
-      .filter(table => table!=="demoRequests" || platform)
       .filter(
         (table) =>
           !platform ||

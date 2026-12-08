@@ -28,6 +28,7 @@ const changes: Record<string, Collection[]> = {
   // These modules read their own permission checked RPC through workspaceEvents.
   gradebook_rules: [], gradebook_settings: [], assessment_score_changes: [],
   assessment_scores: [], assessments: [], academic_terms: [], report_cards: [], care_records: [],
+  trimester_capture: [], trimester_marks: [], course_agenda_receipts: [],
   student_attendance_sessions: [],
   student_attendance_corrections: [],
   staff_attendance_settings: [], staff_work_profiles: [], staff_attendance_records: [],

@@ -14,7 +14,7 @@ import { createPortal, flushSync } from "react-dom";
 const modalStack: symbol[] = [];
 let bodyOverflowBeforeModals = "";
 import type { ReactNode, FormEvent } from "react";
-import { X, Inbox, Plus, Search, LoaderCircle } from "lucide-react";
+import { X, Inbox, Plus, Search, LoaderCircle, Ellipsis } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 export function Button({
   children,
@@ -47,6 +47,111 @@ export function Button({
       <span>{children}</span>
     </button>
   );
+}
+
+export function Skeleton({ variant = "line" }: { variant?: "line" | "title" | "card" }) {
+  return <span className={`ui-skeleton ui-skeleton-${variant}`} aria-hidden="true" />;
+}
+
+export interface RowAction {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  dangerous?: boolean;
+}
+
+export function RowActionsMenu({ actions, subject }: { actions: RowAction[]; subject: string }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const startAtEnd = useRef(false);
+  const items = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") || []);
+  const close = (restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) trigger.current?.focus();
+  };
+
+  useLayoutEffect(() => {
+    if (!open || !menu.current || !trigger.current) return;
+    const panel = menu.current;
+    const anchor = trigger.current;
+    const position = () => {
+      const box = anchor.getBoundingClientRect();
+      const { width, height } = panel.getBoundingClientRect();
+      const gutter = 8;
+      if (box.bottom <= 0 || box.top >= window.innerHeight || box.right <= 0 || box.left >= window.innerWidth) {
+        setOpen(false);
+        return;
+      }
+      const below = box.bottom + gutter;
+      const above = box.top - height - gutter;
+      const preferred = below + height <= window.innerHeight - gutter ? below : above;
+      panel.style.left = `${Math.max(gutter, Math.min(box.right - width, window.innerWidth - width - gutter))}px`;
+      panel.style.top = `${Math.max(gutter, Math.min(preferred, window.innerHeight - height - gutter))}px`;
+    };
+    const outside = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !panel.contains(target) && !anchor.contains(target)) setOpen(false);
+    };
+    position();
+    const options = items();
+    (startAtEnd.current ? options.at(-1) : options[0])?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open]);
+
+  if (!actions.length) return null;
+  return <>
+    <button ref={trigger} type="button" className="mini-btn row-menu-trigger"
+      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
+      aria-label={`Más acciones de ${subject}`} title="Más acciones"
+      onClick={() => { startAtEnd.current = false; setOpen(!open); }}
+      onKeyDown={event => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        event.preventDefault();
+        startAtEnd.current = event.key === "ArrowUp";
+        if (open) (startAtEnd.current ? items().at(-1) : items()[0])?.focus();
+        else setOpen(true);
+      }}>
+      <Ellipsis size={18} aria-hidden="true" />
+    </button>
+    {open && createPortal(<div ref={menu} id={menuId} role="menu" tabIndex={-1} className="row-action-menu" aria-label={`Acciones de ${subject}`}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node) && event.relatedTarget !== trigger.current) close();
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape" || event.key === "Tab") {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          close(true);
+          return;
+        }
+        const options = items();
+        let index = options.indexOf(document.activeElement as HTMLButtonElement);
+        if (event.key === "ArrowDown") index = (index + 1) % options.length;
+        else if (event.key === "ArrowUp") index = (index - 1 + options.length) % options.length;
+        else if (event.key === "Home") index = 0;
+        else if (event.key === "End") index = options.length - 1;
+        else return;
+        event.preventDefault();
+        options[index]?.focus();
+      }}>
+      {actions.map(action => <button key={action.label} role="menuitem" type="button" tabIndex={-1}
+        disabled={action.disabled} className={action.dangerous ? "row-action-danger" : undefined}
+        onClick={() => { close(true); action.onSelect(); }}>
+        {action.label}
+      </button>)}
+    </div>, document.body)}
+  </>;
 }
 export function Badge({ status, label }: { status: string; label?: string }) {
   const friendly: Record<string, string> = {
@@ -223,6 +328,8 @@ export function Modal({
   onClose,
   onSubmit,
   submitLabel = "Guardar",
+  submitVariant = "primary",
+  submitFromStep,
   submitDisabled = false,
   dismissible = true,
   busy = false,
@@ -238,6 +345,8 @@ export function Modal({
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   submitLabel?: string;
+  submitVariant?: "primary" | "danger";
+  submitFromStep?: number;
   submitDisabled?: boolean;
   dismissible?: boolean;
   busy?: boolean;
@@ -264,6 +373,8 @@ export function Modal({
     ? selected
     : sections[0]?.id || "";
   const index = sections.findIndex((s) => s.id === active);
+  const canSubmitHere = sections.length <= 1 || index === sections.length - 1 ||
+    (submitFromStep !== undefined && index + 1 >= submitFromStep);
   const body = useRef<HTMLDivElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const navigate = (id: string) => {
@@ -303,11 +414,11 @@ export function Modal({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || submitDisabled) return;
-    if (sections.length > 1 && index < sections.length - 1) {
+    if (!canSubmitHere) {
       forward(index + 1);
       return;
     }
-    if (sections.length > 1 && reached < sections.length - 1) return;
+    if (sections.length > 1 && index > reached) return;
     if (sections.length) {
       for (let i = 0; i < sections.length; i++) if (!validate(i)) return;
     } else if (!validate(0)) return;
@@ -477,29 +588,6 @@ export function Modal({
             </fieldset>
           </div>
           <div className="modal-footer">
-            {sections.length > 1 && (
-              <div className="form-step-controls">
-                <small>
-                  {index + 1} de {sections.length}
-                </small>
-                <Button
-                  variant="ghost"
-                  disabled={busy || index <= 0}
-                  onClick={() => navigate(sections[index - 1].id)}
-                >
-                  Anterior
-                </Button>
-                {index < sections.length - 1 && (
-                  <Button
-                    variant="primary"
-                    disabled={busy}
-                    onClick={() => forward(index + 1)}
-                  >
-                    Siguiente
-                  </Button>
-                )}
-              </div>
-            )}
             {dismissible && (
               <Button
                 variant="secondary"
@@ -509,21 +597,47 @@ export function Modal({
                 Cancelar
               </Button>
             )}
-            {(sections.length <= 1 || index === sections.length - 1) && (
-              <Button
-                type="submit"
-                disabled={busy || submitDisabled}
-                icon={busy ? LoaderCircle : undefined}
-              >
-                {busy ? "Guardando…" : submitLabel}
-              </Button>
-            )}
+            <div className="modal-actions">
+              {sections.length > 1 && (
+                <div className="form-step-controls">
+                  <small>{index + 1} de {sections.length}</small>
+                  <Button variant="ghost" disabled={busy || index <= 0} onClick={() => navigate(sections[index - 1].id)}>
+                    Anterior
+                  </Button>
+                  {index < sections.length - 1 && (
+                    <Button variant={canSubmitHere ? "secondary" : "primary"} disabled={busy} onClick={() => forward(index + 1)}>
+                      Siguiente
+                    </Button>
+                  )}
+                </div>
+              )}
+              {canSubmitHere && (
+                <Button type="submit" variant={submitVariant} disabled={busy || submitDisabled} icon={busy ? LoaderCircle : undefined}>
+                  {busy ? "Guardando…" : submitLabel}
+                </Button>
+              )}
+            </div>
           </div>
         </form>
       </div>
     </div>,
     document.body,
   );
+}
+
+export function ConfirmDialog({ title, description, confirmLabel, busy, error, onClose, onConfirm }: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  busy?: boolean;
+  error?: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return <Modal title={title} onClose={onClose} busy={busy} error={error} submitLabel={confirmLabel} submitVariant="danger"
+    onSubmit={event => { event.preventDefault(); onConfirm(); }}>
+    <p>{description}</p>
+  </Modal>;
 }
 export function Field({
   label,

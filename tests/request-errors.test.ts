@@ -18,3 +18,9 @@ it("conserva el mensaje y código de validación para que el formulario permita 
   expect(error.message).toBe("Elige un aula y una fecha hasta hoy.");
   expect(error.code).toBe("P0001");
 });
+
+it("traduce errores técnicos comunes de Postgres y sesión a español claro", () => {
+  expect(requestError({ message: "duplicate key value violates unique constraint", code: "23505" }).message).toContain("ya existe");
+  expect(requestError({ message: "permission denied for table students", code: "42501" }).message).toContain("permisos");
+  expect(requestError({ message: "JWT expired" }).message).toContain("sesión venció");
+});

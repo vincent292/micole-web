@@ -15,12 +15,15 @@ export function useIdentity() {
   const sequenceRef = useRef(0);
   const verified = useRef<Identity | null>(null);
   const account = useRef<string | null>(null);
+  const inflight = useRef(false);
+  const lastVerifiedAt = useRef(0);
   const refresh = useCallback(async () => {
     if (!supabase || !liveMode) {
       setLoading(false);
       return;
     }
     const sequence = ++sequenceRef.current;
+    inflight.current = true;
     try {
       const { data, error: authError } = await supabase.auth.getUser();
       if (authError && authError.name !== "AuthSessionMissingError")
@@ -61,6 +64,7 @@ export function useIdentity() {
       }
       if (sequence !== sequenceRef.current) return;
       verified.current = next;
+      lastVerifiedAt.current = Date.now();
       setIdentity(next);
       if (next.roles.length) sessionStorage.removeItem("micole_school_intent");
       setError("");
@@ -82,7 +86,10 @@ export function useIdentity() {
         requestError(failure).message,
       );
     } finally {
-      if (sequence === sequenceRef.current) setLoading(false);
+      if (sequence === sequenceRef.current) {
+        inflight.current = false;
+        setLoading(false);
+      }
     }
   }, [navigate]);
   useEffect(() => {
@@ -127,10 +134,18 @@ export function useIdentity() {
         event === "SIGNED_IN" ||
         event === "TOKEN_REFRESHED" ||
         event === "USER_UPDATED"
-      )
-        window.setTimeout(() => {
-          focus();
-        }, 0);
+      ) {
+        const sameFreshSession =
+          event === "SIGNED_IN" &&
+          !!nextAccount &&
+          (inflight.current ||
+            (verified.current?.id === nextAccount &&
+              Date.now() - lastVerifiedAt.current < 2000));
+        if (!sameFreshSession)
+          window.setTimeout(() => {
+            focus();
+          }, 0);
+      }
     });
     return () => {
       offChanges();

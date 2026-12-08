@@ -5100,3 +5100,81 @@ body:has(.app-layout) .sheet-mark select {
   background-size: 5px 5px;
   background-repeat: no-repeat;
 }
+
+/* Workspace tables keep their main actions in view. */
+.directory-toolbar > .search-box { flex: 1 1 230px; min-width: 0; }
+.directory-toolbar > select { min-width: min(220px, 100%); max-width: 100%; }
+.student-directory table, .payment-directory table { table-layout: fixed; }
+.student-directory :is(th, td), .payment-directory :is(th, td) {
+  padding-inline: clamp(8px, 1.05vw, 16px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.student-directory .student-action-column { width: 198px; }
+.student-directory .student-detail-column:nth-child(2) { width: 13%; }
+.student-directory .student-detail-column:nth-child(3) { width: 20%; }
+.student-directory .student-detail-column:nth-child(4) { width: 12%; }
+.student-directory .student-detail-column:nth-child(5) { width: 10%; }
+.student-row-actions, .payment-directory .table-actions { flex-wrap: wrap; }
+.student-row-actions .mini-btn { padding-inline: 8px; }
+.student-compact-details, .payment-compact-details { display: none; }
+.payment-directory .payment-action-column { width: min(29%, 235px); }
+.payment-directory .table-actions .btn { white-space: normal; max-width: 100%; }
+.payment-toolbar .payment-filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.3fr) repeat(2, minmax(120px, 1fr));
+  gap: 10px;
+  width: 100%;
+  align-items: end;
+}
+.payment-filters .search-box, .payment-filters .field, .payment-filters select { width: 100%; min-width: 0; }
+
+.app-layout:has(.director-assistant) .main-content { padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
+.institution-dashboard > .section-title { margin-top: 26px; }
+
+@media (max-width: 900px) {
+  .app-layout { --workspace-topbar-height: 67px; }
+  .app-layout .sidebar {
+    width: min(278px, calc(100vw - 38px));
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform .2s ease, visibility .2s;
+  }
+  .app-layout .sidebar.sidebar-open { visibility: visible; transform: translateX(0); }
+  .app-layout .workspace { margin-left: 0; }
+  .app-layout :is(.mobile-menu, .mobile-close) { display: inline-flex; min-width: 44px; min-height: 44px; justify-content: center; }
+  .app-layout .mobile-close { margin-inline-start: auto; }
+  .app-layout .nav-dimmer { display: block; position: fixed; inset: 0; background: #16305a55; z-index: 29; }
+  .app-layout .topbar { height: var(--workspace-topbar-height); position: sticky; top: 0; flex-shrink: 0; padding-inline: clamp(12px, 2.3vw, 20px); }
+  .app-layout .support-banner { position: sticky; top: var(--workspace-topbar-height); z-index: 19; flex-shrink: 0; }
+  .app-layout:has(.sidebar-open) .director-assistant { visibility: hidden; }
+}
+
+@media (max-width: 640px) {
+  .modal .modal-content .form-grid, .modal .form-section-body { grid-template-columns: minmax(0, 1fr); }
+  .modal .modal-content :is(.form-grid > *, .field) { min-width: 0; }
+  .modal .modal-content :is(.field > input:not([type=checkbox], [type=radio]), .field > select, .field > textarea) { max-width: 100%; min-width: 0; }
+  .main-content:is([data-page="students"], [data-page="payments"]) { padding-top: 16px; }
+  .main-content:is([data-page="students"], [data-page="payments"]) .view-top { margin-bottom: 12px; }
+  .main-content:is([data-page="students"], [data-page="payments"]) .section-title { margin-bottom: 12px; }
+  .directory-toolbar, .payment-toolbar { gap: 8px; margin-block: 8px 12px; }
+  .directory-toolbar > :is(.search-box, select) { flex: 1 1 100%; width: 100%; max-width: none; min-height: 44px; }
+  .directory-toolbar .segmented, .payment-toolbar .segmented { max-width: 100%; flex-wrap: wrap; }
+  .payment-toolbar .payment-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .payment-filters .search-box, .payment-filters .field:only-child { grid-column: 1 / -1; }
+  .payment-filters .field select { font-size: 14px; min-width: 0; }
+  .student-directory .student-detail-column, .payment-directory .payment-detail-column { display: none; }
+  .student-directory .student-action-column { width: min(42%, 150px); }
+  .payment-directory .payment-action-column { width: min(44%, 150px); }
+  .student-directory .table-identity { align-items: flex-start; gap: 7px; }
+  .student-directory .table-identity .avatar { flex: none; }
+  .student-row-actions { justify-content: flex-start; }
+  .student-row-actions .mini-btn:first-child { flex-basis: 100%; }
+  .student-row-actions .mini-btn, .payment-directory .table-actions .btn { min-height: 44px; }
+  .row-menu-trigger { min-width: 44px; }
+  .student-compact-details, .payment-compact-details { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; }
+  .student-directory .table-caption, .payment-directory .table-caption { gap: 8px; padding: 12px; flex-wrap: wrap; }
+  .support-banner { padding: 10px 12px; gap: 8px; }
+  .support-banner > div { flex-basis: calc(100% - 32px); }
+  .support-banner .btn { margin-left: 0; }
+}

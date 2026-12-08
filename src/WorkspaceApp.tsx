@@ -44,7 +44,7 @@ import { StudentEmergency } from "./features/StudentEmergency";
 import { PlatformCreditPanel } from "./features/PlatformCredit";
 import { publicDemo, demoRole, setDemoRole, demoAccounts, logoutDemo } from "./lib/demo-config";
 import { DemoAccess } from "./features/public/DemoAccess";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -74,7 +74,7 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Avatar, Button } from "./components/UI";
+import { Avatar, Button, Modal, Skeleton } from "./components/UI";
 import { useAppStore } from "./lib/store";
 import {
   liveMode,
@@ -99,7 +99,6 @@ import {
   Settings,
 } from "./features/Pages";
 import type { PageProps } from "./features/Pages";
-import { WorkspaceModal } from "./features/Forms";
 import { Brand } from "./components/Brand";
 import { AuthPage } from "./features/public/AuthPage";
 import { PlatformOperations } from "./features/PlatformOperations";
@@ -164,6 +163,37 @@ const pageDescriptions: Record<string, string> = {
   materials: "Materiales para las actividades del curso.",
 };
 const COMMUNITY_ROLES: Role[] = ["director", "teacher", "guardian"];
+const WorkspaceModal = lazy(() => import("./features/Forms").then(module => ({ default: module.WorkspaceModal })));
+
+function WorkspaceLoading({ label }: { label: string }) {
+  return <main className="loading-screen workspace-loading">
+    <span className="visually-hidden" role="status">{label}</span>
+    <div className="workspace-loading-preview">
+      <Skeleton variant="title" />
+      <Skeleton />
+      <div className="workspace-loading-cards"><Skeleton variant="card" /><Skeleton variant="card" /><Skeleton variant="card" /></div>
+    </div>
+  </main>;
+}
+
+function platformOverviewStore(store: PageProps["store"]): PageProps["store"] {
+  const schools = store.data.schools;
+  const names = schools.map(school => school.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es").replace(/[^\p{L}\p{N}]+/gu, " ").trim());
+  return {
+    ...store,
+    data: {
+      ...store.data,
+      schools: schools.map((school, index) => {
+        const name = names[index];
+        const similar = index < 6 && name && names.some((other, at) => index !== at && other && (
+          other === name || (name.length >= 6 && other.startsWith(`${name} `)) || (other.length >= 6 && name.startsWith(`${other} `))
+        ));
+        return similar && school.slug ? { ...school, name: `${school.name} · ${school.slug}` } : school;
+      }),
+    },
+  };
+}
 const nav: {
   key: string;
   label: string;
@@ -362,12 +392,7 @@ export default function WorkspaceApp() {
   );
   if (publicDemo && !demoRole()) return <DemoAccess />;
   if (liveMode && auth.loading)
-    return (
-      <main className="loading-screen">
-        <RefreshCw className="spin" />
-        <p>Preparando tu espacio…</p>
-      </main>
-    );
+    return <WorkspaceLoading label="Preparando tu espacio…" />;
   if (liveMode && (!auth.identity || !auth.identity.roles.length))
     return <AuthPage auth={auth} store={store} />;
   if (location.pathname === "/login" && !liveMode)
@@ -423,6 +448,8 @@ function Workspace({
   const [mobile, setMobile] = useState(false),
     [profile, setProfile] = useState(false),
     [notifications, setNotifications] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
   const identity: Identity = liveIdentity || {
     canSupport: !publicDemo,
     id: `demo-${role}`,
@@ -541,7 +568,7 @@ function Workspace({
       : navItems.some((n) => n.key === page)
         ? page
         : "overview";
-  const currentPageLabel = kinderMode
+  const currentPageLabel = validPage === "studentAttendance" && role === "guardian" ? "Asistencia de mi hijo/a" : kinderMode
     ? kinderPageLabel(validPage, role, nav.find(n => n.key === validPage)?.label || "MiCole")
     : nav.find(n => n.key === validPage)?.label;
   const announcements = store.data.announcements.filter(
@@ -684,15 +711,38 @@ function Workspace({
   }, [page, validPage, store.loading, store.error, navigate, waitingForWhatsApp]);
   useEffect(() => {
     if (!mobile) return;
+    const viewport = window.matchMedia("(max-width: 900px)");
+    if (!viewport.matches) { setMobile(false); return; }
     const prior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const drawer = sidebarRef.current;
+    const trigger = mobileTrigger.current;
+    drawer?.querySelector<HTMLButtonElement>(".mobile-close")?.focus({ preventScroll: true });
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobile(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobile(false);
+      } else if (event.key === "Tab" && drawer) {
+        const items = Array.from(drawer.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], select:not(:disabled), summary"))
+          .filter(node => node.getClientRects().length);
+        const first = items[0], last = items.at(-1);
+        if (event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
     };
+    const closeAtDesktop = () => { if (!viewport.matches) setMobile(false); };
     window.addEventListener("keydown", close);
+    viewport.addEventListener("change", closeAtDesktop);
     return () => {
       document.body.style.overflow = prior;
       window.removeEventListener("keydown", close);
+      viewport.removeEventListener("change", closeAtDesktop);
+      if (viewport.matches && drawer?.contains(document.activeElement)) trigger?.focus({ preventScroll: true });
     };
   }, [mobile]);
   const props: PageProps = {
@@ -706,14 +756,9 @@ function Workspace({
     act,
     go,
   };
-  const ownsPageHeading=["timetables","promotion","bolivia","centralizers","schoolCalendar","studentAttendance","gradebook"].includes(validPage)||validPage==="classrooms"&&location.search.includes("classroom=");
+  const ownsPageHeading=["timetables","promotion","bolivia","centralizers","schoolCalendar","gradebook"].includes(validPage)||validPage==="classrooms"&&location.search.includes("classroom=");
   if (store.loading || waitingForWhatsApp)
-    return (
-      <main className="loading-screen">
-        <RefreshCw className="spin" />
-        <p>Cargando tu comunidad…</p>
-      </main>
-    );
+    return <WorkspaceLoading label="Cargando tu comunidad…" />;
   return (
     <SchoolDocumentContext.Provider value={!isPlatform?school:undefined}><div
       className={`app-layout ${institutionalAppearance?'institution-branded':''}`}
@@ -723,7 +768,7 @@ function Workspace({
       }
     >
       <a className="skip-link" href="#workspace-main">Ir al contenido principal</a>
-      <aside className={`sidebar ${mobile ? "sidebar-open" : ""}`}>
+      <aside ref={sidebarRef} id="workspace-sidebar" className={`sidebar ${mobile ? "sidebar-open" : ""}`}>
         <div className={`brand ${!isPlatform&&school?'brand-institution':''}`}>
           {(isPlatform||!school)&&<Brand />}
           <button
@@ -781,9 +826,11 @@ function Workspace({
         <header className="topbar">
           <div className="top-left">
             <button
+              ref={mobileTrigger}
               className="icon-button mobile-menu"
               aria-label="Abrir menú"
               aria-expanded={mobile}
+              aria-controls="workspace-sidebar"
               onClick={() => setMobile(true)}
             >
               <Menu size={22} />
@@ -999,7 +1046,7 @@ function Workspace({
             </Button>
           </div>
         )}
-        <main id="workspace-main" tabIndex={-1} aria-labelledby="workspace-page-title" className={`main-content ${["timetables","promotion","bolivia","centralizers","schoolCalendar"].includes(validPage) ? "planning-page" : validPage === "studentAttendance" ? "attendance-page" : validPage === "gradebook" ? "gradebook-page" : validPage === "classrooms" && location.search.includes("classroom=") ? "classroom-page" : ""}`}>
+        <main id="workspace-main" tabIndex={-1} data-page={validPage} aria-labelledby="workspace-page-title" className={`main-content ${["timetables","promotion","bolivia","centralizers","schoolCalendar"].includes(validPage) ? "planning-page" : validPage === "studentAttendance" ? "attendance-page" : validPage === "gradebook" ? "gradebook-page" : validPage === "classrooms" && location.search.includes("classroom=") ? "classroom-page" : ""}`}>
           {ownsPageHeading && <h1 id="workspace-page-title" className="visually-hidden">{currentPageLabel}</h1>}
           {startupLocked&&validPage!=="credit"&&<div className="platform-startup-notice" role="status"><b>Crédito inicial pendiente de confirmación</b><p>Dirección debe completar el adelanto de Bs 500 para habilitar la institución. El importe se utilizará para cubrir licencias mensuales.</p></div>}
           {publicDemo && <details className="demo-tour"><summary>Qué puedes probar como {roleNames[role]}</summary><p>{role==="director"?"Crea aulas, inscribe un estudiante con su plan, registra un cobro y consulta los reportes. También puedes probar avisos con confirmación, formularios de inscripción, importación de calendarios, facturas e historial de consultas.":role==="teacher"?"Explora tus aulas, publica una tarea, revisa una entrega y registra los cuidados del día. Publica un aviso obligatorio y cambia a Familia para aceptarlo; al volver podrás ver el reporte de confirmaciones.":role==="guardian"?"Consulta a Sofía y Diego, sus tareas, agenda, cuidados y libretas. Prueba un permiso o un pago simulado; la información académica es de lectura.":"Consulta las tareas de Sofía, escribe una respuesta y entrégala. Luego cambia a Docente para revisar tu entrega."}</p><div className="demo-tour-links">{(role==="director"?[["students","Estudiantes"],["cash","Caja y cobros"],["announcements","Avisos y confirmaciones"],["sites","Sedes"],["admissionForms","Ficha de inscripción"],["calendarImport","Calendario anual"],["invoices","Facturas"],["viewHistory","Historial de consultas"],["reports","Reportes"]]:role==="teacher"?[["assignments","Tareas y entregas"],["announcements","Avisos y confirmaciones"],["care","Cuidados diarios"],["gradebook","Evaluación"],["viewHistory","Historial de consultas"]]:role==="guardian"?[["family","Mis hijos"],["calendar","Agenda"],["gradebook","Libretas"],["cash","Pagos"]]:[["assignments","Entregar una tarea"],["calendar","Agenda"]]).map(([key,label])=><button key={key} onClick={()=>go(key)}>{label}</button>)}</div></details>}
@@ -1016,13 +1063,10 @@ function Workspace({
                     : role === 'director' ? 'Tablero de Dirección' : role === 'teacher' ? 'Mi jornada docente' : role === 'scheduler' ? 'Gestión de Secretaría' : "Tu día, de un vistazo"
                   : currentPageLabel}
               </h1>
-              <p>
-                {validPage === "overview"
-                  ? isPlatform
-                    ? "Instituciones, solicitudes y facturación de MiCole."
-                    : role === "director" ? "Matrícula, asistencia, rendimiento y cobros de tu institución." : "Todo lo que necesitas para acompañar un nuevo día."
-                  : pageDescriptions[validPage] || "Tu espacio en MiCole."}
-              </p>
+              {!["overview", "students"].includes(validPage) && <p>{validPage === "studentAttendance"
+                ? role === "guardian" ? "Consulta el historial de asistencia." :
+                  role === "director" ? "Consulta la asistencia y sus justificativos." : "Revisa los permisos, pasa lista y confirma al terminar."
+                : pageDescriptions[validPage] || "Tu espacio en MiCole."}</p>}
             </div>
             <div className="page-date">
               <CalendarDays size={17} />
@@ -1097,7 +1141,7 @@ function Workspace({
               <FeatureBoundary key={role} label={currentPageLabel || "este módulo"}>
               {validPage==='overview'&&institutionalAppearance&&school&&<section className="institution-welcome">{school.bannerUrl&&<img src={school.bannerUrl} alt=""/>}<div><span>{school.siteName||school.name}</span><h2>{institutionalAppearance.welcome||`Bienvenidos a ${school.name}`}</h2><p>{institutionalAppearance.tagline}</p></div></section>}
               {validPage === "overview" && isPlatform && (
-                <PlatformOverview {...props} />
+                <PlatformOverview {...props} store={platformOverviewStore(store)} />
               )}
               {validPage === "support" && isPlatform && (
                 <PlatformSupport
@@ -1167,7 +1211,7 @@ function Workspace({
               {validPage === "timetables" && <Timetables key={`${school?.id}:${role}`} {...props}/>}
               {validPage === "promotion" && <AnnualPromotion key={school?.id} {...props}/>}
               {validPage === "interviews" && <Interviews key={`${school?.id}:${student?.id}:${role}`} {...props}/>}
-              {validPage === "studentAttendance" && <StudentAttendance key={`${school?.id}-${student?.id}-${role}`} {...props} />}
+              {validPage === "studentAttendance" && <StudentAttendance key={`${school?.id}-${student?.id}-${role}`} {...props} showTitle={false} />}
               {validPage === "subjects" && <Subjects key={`${school?.id}-${student?.id}`} {...props} />}
               {validPage === "assignments" && <Assignments key={`${school?.id}-${student?.id}`} {...props} />}
               {validPage === "cash" && <Collections key={`${school?.id}-${student?.id}`} {...props} />}
@@ -1209,7 +1253,7 @@ function Workspace({
           <span>
             {liveMode
               ? "MiCole · Acceso protegido"
-              : publicDemo ? "Demo local · datos ficticios" : "Entorno local · configura Supabase para compartir datos"}
+              : publicDemo ? "Demo local · datos ficticios" : isPlatform ? "Entorno local · configura Supabase para compartir datos" : "Entorno local · datos de prueba"}
           </span>
         </footer>
       </div>
@@ -1248,17 +1292,22 @@ function Workspace({
         />
       )}
       {modal && !["intake", "documents", "studentLogin", "emergency"].includes(modal.type) && (
-        <WorkspaceModal
-          key={`${modal.type}-${modal.id}`}
-          type={modal.type}
-          id={modal.id}
-          {...props}
-          onClose={() => setModal(null)}
-          onSuccess={(message) => {
-            setModal(null);
-            setToast(message);
-          }}
-        />
+        <FeatureBoundary key={`${modal.type}-${modal.id}`} label="el formulario">
+          <Suspense fallback={<Modal title="Preparando formulario" onClose={() => setModal(null)} onSubmit={event => event.preventDefault()} submitDisabled>
+            <Skeleton variant="title" /><Skeleton /><Skeleton variant="card" />
+          </Modal>}>
+            <WorkspaceModal
+              type={modal.type}
+              id={modal.id}
+              {...props}
+              onClose={() => setModal(null)}
+              onSuccess={(message) => {
+                setModal(null);
+                setToast(message);
+              }}
+            />
+          </Suspense>
+        </FeatureBoundary>
       )}
       {toast && (
         <div className="toast" role="status">

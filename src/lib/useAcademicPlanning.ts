@@ -9,7 +9,13 @@ export function useAcademicPlanning<T>(
 ) {
   const key = JSON.stringify([method, args]),
     [version, setVersion] = useState(0),
-    [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
+    [result, setResult] = useState<{
+      key: string;
+      scope: string;
+      data?: T;
+      error?: string;
+    }>();
+  const scope = `${school || ""}:${method}`;
   const live = useWorkspaceRevision(
     watchTables ? ["school_memberships", "student_guardians", "teacher_classrooms", "subject_teachers", "timetable_delegates", "school_charges", "school_payments", "platform_credit_accounts", ...watchTables] : [
       "bolivia_school_profiles",
@@ -44,19 +50,22 @@ export function useAcademicPlanning<T>(
     const [, params] = JSON.parse(key);
     void rpc<T>(method, params)
       .then((data) => {
-        if (active) setResult({ key, data });
+        if (active) setResult({ key, scope, data });
       })
       .catch((e) => {
-        if (active) setResult({ key, error: e.message });
+        if (active) setResult({ key, scope, error: e.message });
       });
     return () => {
       active = false;
     };
-  }, [key, method, school, version, live]);
+  }, [key, method, school, scope, version, live]);
+  const sameScope = !!school && result?.scope === scope;
+  const exact = sameScope && result?.key === key;
   return {
-    data: result?.key === key ? result.data : undefined,
-    error: result?.key === key ? result.error || "" : "",
-    loading: !!school && result?.key !== key,
+    data: sameScope ? result?.data : undefined,
+    error: exact ? result?.error || "" : "",
+    loading: !!school && !exact && !sameScope,
+    refreshing: !!school && !exact && sameScope,
     refresh,
   };
 }

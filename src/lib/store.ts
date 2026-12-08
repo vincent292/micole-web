@@ -148,6 +148,7 @@ export function useAppStore(
     window.addEventListener("online", backgroundRefresh);
     window.addEventListener("micole:modal-closed", closed);
     document.addEventListener("visibilitychange", visible);
+    let hadSubscription = false;
     setRealtimeStatus("connecting");
     const channel = supabase.channel(`workspace-${scope}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "workspace_signals" }, backgroundRefresh)
@@ -155,7 +156,11 @@ export function useAppStore(
     if(platform) channel.on("postgres_changes", { event: "*", schema: "public", table: "platform_signals" }, backgroundRefresh);
     channel.subscribe(status => {
         if (!active) return;
-        if (status === "SUBSCRIBED") { setRealtimeStatus("connected"); backgroundRefresh(); }
+        if (status === "SUBSCRIBED") {
+          setRealtimeStatus("connected");
+          if (hadSubscription) backgroundRefresh();
+          hadSubscription = true;
+        }
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setRealtimeStatus("offline");
       });
     return () => {

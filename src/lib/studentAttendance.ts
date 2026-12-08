@@ -19,14 +19,19 @@ export interface AttendanceRecord extends Omit<AttendanceMark, "status"> {
   confirmed: boolean;
   revision: number;
   correctionId?: string | null;
+  term?: string | null;
+  partial?: number | null;
 }
+export interface AttendancePeriod { term: string; count: number; partial?: number | null }
 export interface AttendanceSession {
   id: string;
   revision: number;
   status: "draft" | "confirmed";
   confirmed_at?: string;
+  partial_no?: number | null;
 }
 export interface AttendanceWorkspace {
+  period?: AttendancePeriod | null;
   schoolDay?: import("./attendanceWeek").SchoolDay;
   canManage: boolean;
   canMark?: boolean;
@@ -79,11 +84,11 @@ export function attendanceMarks(
     };
   });
 }
-export function attendanceCsv(records: AttendanceRecord[]) {
+export function attendanceCsv(records: AttendanceRecord[], includePeriod = false) {
   const cell = (v: string) =>
     '"' + (/^[=+@\-\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""') + '"';
   const rows = [
-    ["Fecha", "Estudiante", "Estado", "Observación"],
+    ["Fecha", "Estudiante", "Estado", "Observación", ...(includePeriod ? ["Trimestre", "Parcial"] : [])],
     ...records
       .filter((r) => r.confirmed)
       .map((r) => [
@@ -91,6 +96,7 @@ export function attendanceCsv(records: AttendanceRecord[]) {
         r.studentName,
         r.status ? attendanceLabels[r.status] : "Sin marcar",
         r.note,
+        ...(includePeriod ? [r.term || "", r.partial?.toString() || ""] : []),
       ]),
   ];
   return "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n");

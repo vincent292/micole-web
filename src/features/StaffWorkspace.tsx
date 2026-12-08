@@ -2,6 +2,7 @@ import { useWorkspaceRevision } from "../lib/useWorkspaceRevision";
 import { useEffect, useState } from "react";
 import {
   Button,
+  ConfirmDialog,
   Field,
   Modal,
   FormSection,
@@ -115,6 +116,7 @@ function StaffWorkspaceContent({
   view: "staffAttendance" | "staffPayroll";
 }) {
   const payrollView = view === "staffPayroll";
+  const [recalculation, setRecalculation] = useState<{ teacherId: string; name: string; period: string }>();
   const [month, setMonth] = useState(
       payrollView ? previousPayrollMonth(today()) : today().slice(0, 7),
     ),
@@ -467,21 +469,11 @@ function StaffWorkspaceContent({
                           disabled={
                             busy || (!!existing && existing.status !== "draft")
                           }
-                          onClick={() =>
-                            void act(async () => {
-                              if (
-                                existing?.adjustments.length &&
-                                !window.confirm(
-                                  "Recalcular reemplazará los conceptos manuales del borrador. ¿Continuar?",
-                                )
-                              )
-                                return;
-                              await rpc("prepare_staff_payroll", {
-                                p_teacher_id: p.teacher_id,
-                                p_period: month + "-01",
-                              });
-                            })
-                          }
+                          onClick={() => {
+                            const period = month + "-01";
+                            if (existing?.adjustments.length) setRecalculation({ teacherId: p.teacher_id, name: name(p.teacher_id), period });
+                            else void act(() => rpc("prepare_staff_payroll", { p_teacher_id: p.teacher_id, p_period: period }));
+                          }}
                         >
                           {existing?.status === "draft"
                             ? "Recalcular borrador"
@@ -550,6 +542,19 @@ function StaffWorkspaceContent({
           )}
         </>
       )}
+      {recalculation && <ConfirmDialog
+        title="Recalcular borrador de boleta"
+        description={`Se reemplazarán los conceptos manuales del borrador de ${recalculation.name}.`}
+        confirmLabel="Recalcular borrador"
+        busy={busy}
+        onClose={() => setRecalculation(undefined)}
+        onConfirm={() => {
+          setRecalculation(undefined);
+          void act(async () => {
+            await rpc("prepare_staff_payroll", { p_teacher_id: recalculation.teacherId, p_period: recalculation.period });
+          });
+        }}
+      />}
       {settingsOpen && (
         <Modal
           busy={busy}

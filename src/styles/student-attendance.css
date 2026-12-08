@@ -207,3 +207,148 @@
 @media(min-width:760px){.attendance-day-list{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}}
 .attendance-sheet .sheet-check{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
 .attendance-page:has(.attendance-day-list) .attendance-savebar{position:static;box-shadow:none}
+
+/* Family attendance visual calendar */
+.attendance-calendar {
+  display: grid;
+  gap: 14px;
+}
+
+.attendance-cal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.attendance-cal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.attendance-cal-pill > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.attendance-cal-rate {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #edf2ff;
+  color: #244ed8;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.attendance-cal-weekdays,
+.attendance-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.attendance-cal-weekdays span {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #607389;
+  padding: 4px 0;
+}
+
+.attendance-cal-pad {
+  min-height: 52px;
+}
+
+.attendance-cal-day {
+  min-height: 52px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1px solid #e3eaf4;
+  background: #f8fafd;
+  color: #5b6e84;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.attendance-cal-day:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(20, 35, 58, 0.08);
+}
+
+.attendance-cal-day.is-selected {
+  border-width: 2px;
+  box-shadow: 0 0 0 3px rgba(61, 110, 247, 0.16);
+}
+
+.attendance-cal-num {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.attendance-cal-code {
+  min-width: 20px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.attendance-cal-empty-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.attendance-cal-detail {
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid #e3eaf4;
+  background: #fff;
+  display: grid;
+  gap: 6px;
+}
+
+.attendance-cal-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attendance-cal-detail-student {
+  margin: 0;
+  font-weight: 500;
+  color: #172b41;
+}
+
+@media (max-width: 640px) {
+  .attendance-cal-weekdays,
+  .attendance-cal-grid {
+    gap: 4px;
+  }
+  .attendance-cal-day {
+    min-height: 46px;
+    padding: 4px 2px;
+  }
+}

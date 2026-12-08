@@ -30,7 +30,7 @@ describe("workspace realtime refresh coordination", () => {
  });
  it("feature-only events do not reload unrelated collections", async () => {
   const load=vi.fn(async()=>{}),refresh=createRefreshQueue(load);
-  const own=realtimeCollections(["staff_attendance_records","assessment_scores","bank_qr_intents"]);
+  const own=realtimeCollections(["staff_attendance_records","assessment_scores","bank_qr_intents","trimester_capture","trimester_marks","course_agenda_receipts"]);
   expect(own).toEqual([]);await refresh(own);expect(load).not.toHaveBeenCalled();
  });
  it("an unsuccessful batch rejects its callers but later changes can still synchronize", async () => {

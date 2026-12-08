@@ -13,7 +13,7 @@ import {
   Wallet,
   Gift,
 } from "lucide-react";
-import { Button, Modal } from "../components/UI";
+import { Button, ConfirmDialog, Modal } from "../components/UI";
 import { rpc } from "../lib/repository";
 import { withFamilyPaymentAlerts } from "../lib/paymentNotices";
 import { liveMode, supabase } from "../lib/supabase";
@@ -73,6 +73,7 @@ export function AnnouncementGate({
   store: AppStore;
   onPaymentOpen: (studentId: string) => void;
 }) {
+  const [withdrawalId, setWithdrawalId] = useState<string>();
   const scope = [
     identity.id,
     identity.support?.id || "",
@@ -213,7 +214,7 @@ export function AnnouncementGate({
         </button>
       </div>
     ) : null;
-  return (
+  return <>
     <Modal
       title={n.title}
       subtitle={
@@ -309,14 +310,7 @@ export function AnnouncementGate({
           </Button>
           <Button
             variant="danger"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "¿Retirar este aviso? Se detendrán sus recordatorios.",
-                )
-              )
-                void inbox.action("withdraw");
-            }}
+            onClick={() => setWithdrawalId(n.id)}
           >
             Retirar aviso
           </Button>
@@ -329,7 +323,18 @@ export function AnnouncementGate({
         />
       )}
     </Modal>
-  );
+    {n.canManage && withdrawalId === n.id && <ConfirmDialog
+      title="Retirar comunicado"
+      description="Al retirar este aviso se detendrán sus recordatorios."
+      confirmLabel="Retirar aviso"
+      busy={inbox.busy}
+      error={inbox.error}
+      onClose={() => setWithdrawalId(undefined)}
+      onConfirm={() => {
+        void inbox.action("withdraw").then(success => { if (success) setWithdrawalId(undefined); });
+      }}
+    />}
+  </>;
 }
 function ReceiptList({
   rows,

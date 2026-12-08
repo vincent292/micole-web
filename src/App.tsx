@@ -1,11 +1,19 @@
 import "./demo.css";
 import {useSearchMetadata} from "./lib/useSearchMetadata";
 import { publicDemo, publicDemoUrl } from "./lib/demo-config";
-import { DemoAccess } from "./features/public/DemoAccess";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Brand } from "./components/Brand";
-import { Landing } from "./features/public/Landing";
+const DemoAccess = lazy(() =>
+  import("./features/public/DemoAccess").then((module) => ({
+    default: module.DemoAccess,
+  })),
+);
+const Landing = lazy(() =>
+  import("./features/public/Landing").then((module) => ({
+    default: module.Landing,
+  })),
+);
 const FamilyIntakePage = lazy(() =>
   import("./features/public/FamilyIntakePage").then((module) => ({
     default: module.FamilyIntakePage,
@@ -44,7 +52,7 @@ const legacyPages = new Set([
 export default function App() {
   useSearchMetadata();
   const location = useLocation();
-  if (publicDemo && ["/", "/demo", "/login"].includes(location.pathname)) return <DemoAccess />;
+  if (publicDemo && ["/", "/demo", "/login"].includes(location.pathname)) return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando demostración…</p></main>}><DemoAccess /></Suspense>;
   if (!publicDemo && location.pathname === "/demo") return <DemoRedirect />;
   if (location.pathname === "/") {
     if (
@@ -57,7 +65,7 @@ export default function App() {
           replace
         />
       );
-    return <Landing />;
+    return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando MiCole…</p></main>}><Landing /></Suspense>;
   }
   if (location.pathname === "/privacidad" || location.pathname === "/privacy-policy") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando política de privacidad…</p></main>}><PrivacyPolicyPage /></Suspense>;
   if (location.pathname === "/terminos" || location.pathname === "/terms") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando términos de uso…</p></main>}><TermsPage /></Suspense>;

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Building2, Plus } from "lucide-react";
 import {
   Button,
+  ConfirmDialog,
   Field,
   FormSection,
   Modal,
@@ -31,6 +32,7 @@ export function InstitutionSites({
     [assign, setAssign] = useState<School | null>(null),
     [link, setLink] = useState(""),
     [version, setVersion] = useState(0);
+  const [removal, setRemoval] = useState<{ siteId: string; siteName: string; email: string }>();
   const liveRevision = useWorkspaceRevision(["schools", "school_memberships"]);
   useEffect(() => {
     let active = true;
@@ -117,23 +119,7 @@ export function InstitutionSites({
                           <Button
                             variant="ghost"
                             disabled={busy}
-                            onClick={() => {
-                              if (
-                                !window.confirm(
-                                  `¿Retirar el acceso de ${d.email} a esta sede?`,
-                                )
-                              )
-                                return;
-                              setBusy(true);
-                              void rpc("set_site_director", {
-                                p_site_id: s.id,
-                                p_email: d.email,
-                                p_active: false,
-                              })
-                                .then(updated)
-                                .catch((e) => setError(e.message))
-                                .finally(() => setBusy(false));
-                            }}
+                            onClick={() => setRemoval({ siteId: s.id, siteName: s.name, email: d.email })}
                           >
                             Retirar acceso
                           </Button>
@@ -214,6 +200,22 @@ export function InstitutionSites({
           );
         })}
       </div>
+      {removal && data?.canManage && <ConfirmDialog
+        title="Retirar acceso a la sede"
+        description={`${removal.email} perderá el acceso de Dirección a ${removal.siteName}.`}
+        confirmLabel="Retirar acceso"
+        busy={busy}
+        onClose={() => setRemoval(undefined)}
+        onConfirm={() => {
+          setRemoval(undefined);
+          setBusy(true);
+          setError("");
+          void rpc("set_site_director", { p_site_id: removal.siteId, p_email: removal.email, p_active: false })
+            .then(updated)
+            .catch(error => setError(error.message))
+            .finally(() => setBusy(false));
+        }}
+      />}
       {editing && (
         <Modal
           title={editing.id ? "Editar sede" : "Nueva sede"}

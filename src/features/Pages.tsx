@@ -30,9 +30,7 @@ import {
   Download,
   Heart,
   LockKeyhole,
-  KeyRound,
   Mail,
-  ClipboardList,
   FileText,
   Megaphone,
   Pencil,
@@ -48,6 +46,8 @@ import {
   Badge,
   Button,
   Empty,
+  Field,
+  RowActionsMenu,
   SearchBox,
   SectionTitle,
   StatCard,
@@ -78,6 +78,9 @@ export interface PageProps {
 }
 export const fullName = (s?: Student) =>
   s ? `${s.firstName} ${s.lastName}` : "Estudiante";
+
+const normalizeSearch = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 
 function InstitutionLogo({ school }: { school?: School }) {
   const [failedLogo, setFailedLogo] = useState("");
@@ -165,9 +168,8 @@ export function Directory({
       c.schoolId === school?.id &&
       (role !== "teacher" || c.teacherIds.some(id => identity.teacherIds.includes(id))),
   );
-  const normalized = (value:string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');
-  const query=normalized(search.trim());
-  const matches = (value: string) => normalized(value).includes(query);
+  const query=normalizeSearch(search.trim());
+  const matches = (value: string) => normalizeSearch(value).includes(query);
   const visible = students.filter(
     (s) =>
       matches(`${fullName(s)} ${s.rude || ""} ${s.identityNumber || ""} ${s.guardianName} ${s.guardianEmail}`) &&
@@ -223,7 +225,7 @@ export function Directory({
           )
         }
       />
-      <div className="toolbar">
+      <div className={`toolbar${studentList ? " directory-toolbar" : ""}`}>
         <SearchBox
           value={search}
           onChange={setSearch}
@@ -257,17 +259,16 @@ export function Directory({
             <b role="status" aria-live="polite">{visible.length} {visible.length===1 ? "estudiante" : "estudiantes"}{hasFilters ? visible.length===1 ? " encontrado" : " encontrados" : ""}</b>
             <span>{visible.length ? `Mostrando ${(currentPage-1)*50+1}–${Math.min(currentPage*50,visible.length)} de ${visible.length}` : "Información de inscripción"}</span>
           </div>
-          <p className="student-table-hint">Desliza la tabla para ver todas las columnas y acciones.</p>
           <div className="responsive-table">
             <table aria-label="Lista de estudiantes">
               <thead>
                 <tr>
-                  <th>ESTUDIANTE</th>
-                  <th>AULA</th>
-                  <th>FAMILIA</th>
-                  <th>MENSUALIDAD</th>
-                  <th>ESTADO</th>
-                  <th>ACCIONES</th>
+                  <th scope="col">ESTUDIANTE</th>
+                  <th scope="col" className="student-detail-column">AULA</th>
+                  <th scope="col" className="student-detail-column">FAMILIA</th>
+                  <th scope="col" className="student-detail-column">MENSUALIDAD</th>
+                  <th scope="col" className="student-detail-column">ESTADO</th>
+                  <th scope="col" className="student-action-column">ACCIONES</th>
                 </tr>
               </thead>
               <tbody>
@@ -283,14 +284,20 @@ export function Directory({
                           {s.status === "inactive" && s.withdrawalReason && <small>Motivo: {s.withdrawalReason}</small>}
                         </div>
                       </div>
+                      <div className="student-compact-details">
+                        <span>{roomById.get(s.classroomId)?.name || "Sin aula"} · {money(s.monthlyFee)}</span>
+                        {s.guardianName && <span>{s.guardianName}</span>}
+                        {s.guardianEmail && <span>{s.guardianEmail}</span>}
+                        <Badge status={s.status} />
+                      </div>
                     </td>
-                    <td>
+                    <td className="student-detail-column">
                       <span className="course-tag">
                         {roomById.get(s.classroomId)?.name ||
                           "Sin aula"}
                       </span>
                     </td>
-                    <td>
+                    <td className="student-detail-column">
                       <div className="table-detail">
                         <span>{s.guardianName}</span>
                         <small>{s.guardianEmail}</small>
@@ -307,75 +314,34 @@ export function Directory({
                         </small>
                       </div>
                     </td>
-                    <td>
+                    <td className="student-detail-column">
                       <b>{money(s.monthlyFee)}</b>
                     </td>
-                    <td>
+                    <td className="student-detail-column">
                       <Badge status={s.status} />
                     </td>
-                    <td>
-                      <div className="table-actions">
-                        {(role==='director'||isClassroomTutor(data,identity,role,s.classroomId))&&<button className="mini-btn" onClick={()=>go(`classrooms?classroom=${s.classroomId}&tab=records&student=${s.id}`)}>Ver notas y PDF</button>}
-                        {school&&['director','teacher','scheduler'].includes(role)&&<button className="mini-btn" onClick={()=>go(`enrollment?classroom=${encodeURIComponent(s.classroomId)}&student=${encodeURIComponent(s.id)}`)}>Generar QR de inscripción</button>}
+                    <td className="student-action-column">
+                      <div className="table-actions student-row-actions">
                         <button className="mini-btn" onClick={()=>go(`studentRecord?student=${encodeURIComponent(s.id)}&returnTo=${encodeURIComponent(location.pathname.split("/app/")[1]+location.search)}`)}>Ver expediente</button>
-                        <button className="mini-btn" onClick={()=>open("emergency",s)}>Emergencias</button>
                         {canEdit && role !== "scheduler" && (
-                          <>
-                            <button
-                              className="icon-button"
-                              aria-label="Editar estudiante" title="Editar estudiante"
-                              onClick={() => open("student", s)}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              className="icon-button"
-                              aria-label="Invitar a la familia" title="Invitar a la familia"
-                              onClick={() => open("invite", s)}
-                            >
-                              <Mail size={16} />
-                            </button>
-                            <button
-                              className="icon-button"
-                              aria-label="Ficha familiar y WhatsApp" title="Ficha familiar y WhatsApp"
-                              onClick={() => open("intake", s)}
-                            >
-                              <ClipboardList size={16} />
-                            </button>
-                            <button
-                              className="icon-button"
-                              aria-label="Completar cuidados" title="Completar cuidados"
-                              onClick={() => open("profile", s)}
-                            >
-                              <Heart size={16} />
-                            </button>
-                            <button
-                              className="icon-button"
-                              aria-label="Documentos del estudiante" title="Documentos del estudiante"
-                              onClick={() => open("documents", s)}
-                            >
-                              <FileText size={16} />
-                            </button>
-                            <button className="icon-button" aria-label="Acceso del estudiante" title="Acceso del estudiante" onClick={() => open("studentLogin", s)}><KeyRound size={16} /></button>
-                            <button
-                              className="mini-btn"
-                              disabled={store.busy}
-                              onClick={() => open("status", s)}
-                            >
-                              {s.status === "active"
-                                ? "Dar de baja"
-                                : "Activar"}
-                            </button>
-                          </>
+                          <button className="mini-btn" aria-label="Editar estudiante" onClick={() => open("student", s)}>Editar</button>
                         )}
-                        {role === "teacher" && (
-                          <button
-                            className="mini-btn"
-                            onClick={() => open("access", s)}
-                          >
-                            Plazo de acceso
-                          </button>
-                        )}
+                        <RowActionsMenu subject={fullName(s)} actions={[
+                          ...(role === "director" || isClassroomTutor(data, identity, role, s.classroomId)
+                            ? [{ label: "Ver notas y PDF", onSelect: () => go(`classrooms?classroom=${s.classroomId}&tab=records&student=${s.id}`) }] : []),
+                          ...(school && ["director", "teacher", "scheduler"].includes(role)
+                            ? [{ label: "Generar QR de inscripción", onSelect: () => go(`enrollment?classroom=${encodeURIComponent(s.classroomId)}&student=${encodeURIComponent(s.id)}`) }] : []),
+                          { label: "Emergencias", onSelect: () => open("emergency", s) },
+                          ...(canEdit && role !== "scheduler" ? [
+                            { label: "Invitar a la familia", onSelect: () => open("invite", s) },
+                            { label: "Ficha familiar y WhatsApp", onSelect: () => open("intake", s) },
+                            { label: "Completar cuidados", onSelect: () => open("profile", s) },
+                            { label: "Documentos del estudiante", onSelect: () => open("documents", s) },
+                            { label: "Acceso del estudiante", onSelect: () => open("studentLogin", s) },
+                            { label: s.status === "active" ? "Dar de baja" : "Activar", onSelect: () => open("status", s), disabled: store.busy, dangerous: s.status === "active" },
+                          ] : []),
+                          ...(role === "teacher" ? [{ label: "Plazo de acceso", onSelect: () => open("access", s) }] : []),
+                        ]} />
                       </div>
                     </td>
                   </tr>
@@ -603,6 +569,10 @@ export function Payments({
   platform: platformView,
 }: PageProps & { platform?: boolean }) {
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [roomId, setRoomId] = useState("");
+  const [month, setMonth] = useState("");
+  const [page, setPage] = useState(1);
   const platform = platformView ?? role === "superadmin";
   const charges = platform
     ? store.data.platformCharges
@@ -620,10 +590,29 @@ export function Payments({
       ];
   const [adjusted,setAdjusted]=useState<{id:string;amount:number;concept:string}|null>(null),[feeStudent,setFeeStudent]=useState<Student|null>(null);
   const {rates}=usePlatformTariffs(school?.id);
+  const studentById = new Map(students.map(item => [item.id, item]));
+  const platformIds = new Set(store.data.platformCharges.map(item => item.id));
+  const rooms = store.data.classrooms.filter(room => room.schoolId === school?.id);
+  const monthOf = (charge: (typeof charges)[number]) => ("dueDate" in charge ? charge.dueDate : charge.period).slice(0, 7);
+  const months: string[] = [...new Set(charges.map(monthOf).filter(value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)))].sort().reverse();
+  const query = normalizeSearch(search.trim());
+  const visible = charges.filter(charge => {
+    const status = "dueDate" in charge ? chargeStatus(charge) : charge.status;
+    if (filter !== "all" && status !== filter) return false;
+    if (platform) return true;
+    const pupil = charge.studentId ? studentById.get(charge.studentId) : undefined;
+    return (!query || (!!pupil && normalizeSearch(fullName(pupil)).includes(query))) &&
+      (!roomId || pupil?.classroomId === roomId) && (!month || monthOf(charge) === month);
+  });
+  const pageSize = 25;
+  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const shown = platform ? visible : visible.slice(pageStart, pageStart + pageSize);
   const usable = charges.filter((c) => c.status !== "cancelled");
   const sum = (paid: boolean) =>
     usable.reduce((total, charge) => {
-      const isPlatform = platform || store.data.platformCharges.some((item) => item.id === charge.id);
+      const isPlatform = platform || platformIds.has(charge.id);
       const balance = isPlatform ? platformBalance(charge) : chargeBalance(charge);
       return total + (paid ? Math.max(0, charge.amount - balance) : balance);
     }, 0);
@@ -692,7 +681,30 @@ export function Payments({
           tone="purple"
         />
       </div>
-      <div className="toolbar">
+      <div className={`toolbar${platform ? "" : " payment-toolbar"}`}>
+        {!platform && (
+          <div className="payment-filters">
+            {role !== "guardian" && (
+              <>
+                <SearchBox value={search} onChange={value => { setSearch(value); setPage(1); }} placeholder="Buscar por estudiante…" />
+                <Field name="paymentRoom" label="Aula">
+                  <select value={roomId} onChange={event => { setRoomId(event.target.value); setPage(1); }}>
+                    <option value="">Todas las aulas</option>
+                    {rooms.map(room => <option key={room.id} value={room.id}>{room.name}{room.academicYear ? ` · ${room.academicYear}` : ""}</option>)}
+                  </select>
+                </Field>
+              </>
+            )}
+            <Field name="paymentMonth" label="Mes de vencimiento">
+              <select value={month} onChange={event => { setMonth(event.target.value); setPage(1); }}>
+                <option value="">Todos los meses</option>
+                {months.map(value => <option key={value} value={value}>{new Intl.DateTimeFormat("es-BO", {
+                  month: "long", year: "numeric", timeZone: "America/La_Paz",
+                }).format(new Date(`${value}-15T12:00:00Z`))}</option>)}
+              </select>
+            </Field>
+          </div>
+        )}
         <div className="segmented">
           {[
             ["all", "Todos"],
@@ -703,7 +715,8 @@ export function Payments({
             <button
               key={key}
               className={filter === key ? "selected" : ""}
-              onClick={() => setFilter(key)}
+              aria-pressed={filter === key}
+              onClick={() => { setFilter(key); setPage(1); }}
             >
               {label}
             </button>
@@ -711,27 +724,25 @@ export function Payments({
         </div>
         <span className="muted">Importes en bolivianos</span>
       </div>
-      <section className="panel table-panel">
+      <section className={`panel table-panel${platform ? "" : " payment-directory"}`}>
+        {!platform && <div className="table-caption" role="status">
+          <b>{visible.length} {visible.length === 1 ? "cuota" : "cuotas"}</b>
+          {!!visible.length && <span>Mostrando {pageStart + 1}–{Math.min(pageStart + pageSize, visible.length)} de {visible.length}</span>}
+        </div>}
         <div className="responsive-table">
-          <table>
+          <table aria-label={platform ? "Facturación de MiCole" : "Cuotas de estudiantes"}>
             <thead>
               <tr>
                 <th>CONCEPTO</th>
-                <th>{platform ? "INSTITUCIÓN" : "ESTUDIANTE"}</th>
-                <th>{platform ? "PERÍODO" : "VENCIMIENTO"}</th>
-                <th>IMPORTE</th>
-                <th>ESTADO</th>
-                <th>ACCIÓN</th>
+                <th className="payment-detail-column">{platform ? "INSTITUCIÓN" : "ESTUDIANTE"}</th>
+                <th className="payment-detail-column">{platform ? "PERÍODO" : "VENCIMIENTO"}</th>
+                <th className="payment-detail-column">IMPORTE</th>
+                <th className="payment-detail-column">ESTADO</th>
+                <th className="payment-action-column">ACCIÓN</th>
               </tr>
             </thead>
             <tbody>
-              {charges
-                .filter(
-                  (c) =>
-                    filter === "all" ||
-                    ("dueDate" in c ? chargeStatus(c) : c.status) === filter,
-                )
-                .map((c) => (
+              {shown.map((c) => (
                   <tr key={c.id}>
                     <td>
                       <b>{c.concept}</b>
@@ -754,23 +765,30 @@ export function Payments({
                           Pago a MiCole · activación inicial
                         </small>
                       )}
+                      {!platform && <div className="payment-compact-details">
+                        <span>{fullName(c.studentId ? studentById.get(c.studentId) : undefined)}</span>
+                        <span>{money(c.amount)} · {"dueDate" in c ? dateLabel(c.dueDate) : c.period}</span>
+                        {"paidAmount" in c && !!c.paidAmount && c.status !== "paid" &&
+                          <span>Abonado {money(c.paidAmount)} · Saldo {money(chargeBalance(c))}</span>}
+                        <Badge status={"dueDate" in c ? chargeStatus(c) : c.status} />
+                      </div>}
                     </td>
-                    <td>
+                    <td className="payment-detail-column">
                       {platform
                         ? store.data.schools.find((s) => s.id === c.schoolId)
                             ?.name
-                        : fullName(students.find((s) => s.id === c.studentId))}
+                        : fullName(c.studentId ? studentById.get(c.studentId) : undefined)}
                     </td>
-                    <td>{"dueDate" in c ? dateLabel(c.dueDate) : c.period}</td>
-                    <td>
+                    <td className="payment-detail-column">{"dueDate" in c ? dateLabel(c.dueDate) : c.period}</td>
+                    <td className="payment-detail-column">
                       <b>{money(c.amount)}</b>{platform&&"creditApplied" in c&&!!c.creditApplied&&<small className="block">Crédito {money(c.creditApplied)} · Saldo {money(platformBalance(c))}</small>}{"paidAmount" in c && !!c.paidAmount && c.status !== "paid" && <small className="block">Abonado {money(c.paidAmount)} · Saldo {money(chargeBalance(c))}</small>}
                     </td>
-                    <td>
+                    <td className="payment-detail-column">
                       <Badge
                         status={"dueDate" in c ? chargeStatus(c) : c.status}
                       />
                     </td>
-                    <td>
+                    <td className="payment-action-column">
                       <div className="table-actions">
                         {['superadmin','director'].includes(role)&&!['paid','cancelled'].includes(c.status)&&(!platform||((!('kind' in c)||c.kind!=='credit_topup')&&(!('creditApplied' in c)||!c.creditApplied)))&&<Button variant="ghost" onClick={()=>setAdjusted(c)}>Aumentar importe</Button>}
 
@@ -815,10 +833,17 @@ export function Payments({
             </tbody>
           </table>
         </div>
-        {!charges.length && (
+        {!platform && pages > 1 && <nav className="student-pagination" aria-label="Páginas de cuotas">
+          <Button variant="secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
+          <span role="status">Página {currentPage} de {pages}</span>
+          <Button variant="secondary" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>Siguiente</Button>
+        </nav>}
+        {(!charges.length || !platform && !visible.length) && (
           <Empty
-            title="Todavía no hay cuotas"
-            subtitle="Crea un plan de pagos para generar las mensualidades."
+            title={charges.length ? "No hay cuotas para estos filtros" : "Todavía no hay cuotas"}
+            subtitle={charges.length ? "Prueba con otro estudiante, aula o mes." : "Crea un plan de pagos para generar las mensualidades."}
+            action={charges.length ? () => { setFilter("all"); setSearch(""); setRoomId(""); setMonth(""); setPage(1); } : undefined}
+            actionLabel="Limpiar filtros"
           />
         )}
       </section>
@@ -1003,7 +1028,10 @@ export function Community({
         </div>
         {!announcements.length && (
           <section className="panel">
-            <Empty title="Sin comunicados nuevos" />
+            <Empty
+              title={canWrite ? "Agrega tu primer comunicado" : "Sin comunicados nuevos"}
+              subtitle={canWrite ? "Envía un aviso al curso o a las familias que selecciones." : "Los avisos del colegio aparecerán aquí."}
+            />
           </section>
         )}
       </>
@@ -1450,12 +1478,7 @@ export function Settings({ store, school, role, open, act,go }: PageProps) {
   return (
     <>
       {role === "director" && school && <PaymentConnection schoolId={school.id} />}
-      <SectionTitle
-        title="A tu manera"
-        subtitle="La identidad de tu institución, en cada detalle."
-      />
       <div className="settings-grid">
-        {school?.appearance&&role==='director'&&<section className="panel"><SectionTitle title="Tu institución, tu identidad" subtitle="Cinco plantillas y documentos con tu membrete."/><Button onClick={()=>go('identityStudio')}>Personalizar mi institución</Button><Button variant="secondary" onClick={()=>go('credentials')}>Carnets escolares</Button></section>}
         <section className="panel">
           <SectionTitle title="Identidad de la institución" />
           <div className="brand-preview">
@@ -1475,16 +1498,17 @@ export function Settings({ store, school, role, open, act,go }: PageProps) {
                   : "Se mostrará en MiCole al activarla"}
             </p>
           )}
-          <Button
-            variant="secondary"
-            icon={Pencil}
-            disabled={!school}
-            onClick={() => open("branding", school)}
-          >
-            Editar identidad
-          </Button>
+          <div className="action-group">
+            <Button variant="secondary" icon={Pencil} disabled={!school} onClick={() => open("branding", school)}>
+              Editar identidad
+            </Button>
+            {school?.appearance && role === "director" && <>
+              <Button onClick={() => go("identityStudio")}>Personalizar mi institución</Button>
+              <Button variant="secondary" onClick={() => go("credentials")}>Carnets escolares</Button>
+            </>}
+          </div>
         </section>
-        {publicDemo ? <section className="panel"><SectionTitle title="Tu espacio de demostración" subtitle="Prueba MiCole con datos ficticios."/><p>Inscripciones, actividades y archivos se conservan solo en este navegador. Los pagos y recibos son simulados. No necesitas conectar cuentas bancarias, correo ni almacenamiento.</p><p className="muted">Utiliza «Restablecer demo» para volver a los ejemplos iniciales.</p></section> : (        <section className="panel">
+        {publicDemo ? <section className="panel"><SectionTitle title="Tu espacio de demostración" subtitle="Prueba MiCole con datos ficticios."/><p>Inscripciones, actividades y archivos se conservan solo en este navegador. Los pagos y recibos son simulados. No necesitas conectar cuentas bancarias, correo ni almacenamiento.</p><p className="muted">Utiliza «Restablecer demo» para volver a los ejemplos iniciales.</p></section> : role === "superadmin" && <section className="panel">
           <SectionTitle
             title="Conexiones"
             subtitle="Servicios de tu plataforma"
@@ -1519,8 +1543,7 @@ export function Settings({ store, school, role, open, act,go }: PageProps) {
             Las credenciales bancarias y de R2 se configuran en el servidor. La
             app nunca almacena claves privadas.
           </p>
-        </section>
-)}
+        </section>}
         <section className="panel">
           <SectionTitle
             title="Accesos de tu comunidad"
