@@ -4,7 +4,7 @@ import { ownerPaymentAccess } from "./support-access";
 export const classroomTabs = {
   today: "Tu jornada",
   subject: "Materia",
-  followup: "Seguimiento",
+  followup: "Agenda del curso",
   records: "Consolidado de notas",
   students: "Alumnos",
   tutoring: "Tutoría",

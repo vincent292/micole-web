@@ -310,6 +310,48 @@ describe("materias y entregas privadas", () => {
         ),
       ).rejects.toThrow();
   });
+  it("mantiene separadas la tarea hecha y la revisión por cada responsable", async () => {
+    const task=await assignment(null,{requires_submission:false});
+    const get=(user:string)=>as(user,()=>q("select assignment_progress_workspace($1) as result",[child]));
+    const mark=(user:string,done:boolean,pupil=child)=>acting(user,()=>q("select set_assignment_progress($1,$2,$3)",[task,pupil,done]));
+    await expect(mark(stranger,true)).rejects.toThrow(/permiso/);
+    await expect(mark(kid,true,otherChild)).rejects.toThrow(/permiso/);
+    await expect(submit(task)).rejects.toThrow(/no requiere una entrega/);
+    await mark(kid,true);
+    expect((await get(mother)).rows[0].result.items).toEqual([{assignmentId:task,completedAt:expect.any(String),reviewedAt:null}]);
+    await mark(mother,true);
+    expect((await get(mother)).rows[0].result.items[0].reviewedAt).toEqual(expect.any(String));
+    expect((await get(father)).rows[0].result.items[0].reviewedAt).toBeNull();
+    expect((await get(kid)).rows[0].result.items[0].reviewedAt).toBeNull();
+    await mark(kid,false);
+    expect((await get(mother)).rows[0].result.items[0]).toMatchObject({completedAt:null,reviewedAt:expect.any(String)});
+    expect((await as(mother,()=>q("select read_at from notifications where source_id=$1 and kind='assignment_published'",[task]))).rows[0]?.read_at).toBeTruthy();
+  });
+  it("envía recordatorios de vencimiento solo a quienes tienen tareas pendientes", async () => {
+    const deadline=(await q("select (((now() at time zone 'America/La_Paz')::date+1)::timestamp+interval '18 hours') at time zone 'America/La_Paz' as value")).rows[0].value;
+    const task=await assignment(null,{due_at:deadline,requires_submission:false});
+    await acting(mother,()=>q("select set_assignment_progress($1,$2,true)",[task,child]));
+    await q("select aulanexo_private.send_assignment_due_reminders()");
+    await q("select aulanexo_private.send_assignment_due_reminders()");
+    const rows=(await q("select id,user_id from notifications where kind='assignment_due_1' and source_id=$1 order by user_id",[task])).rows;
+    expect(rows.map(row=>row.user_id)).toEqual([father,kid]);
+    expect((await as(kid,()=>q("select id from notifications where kind='assignment_due_1'"))).rows).toHaveLength(1);
+    expect((await q("select aulanexo_private.push_notice_visible($1) as visible",[rows[0].id])).rows[0].visible).toBe(true);
+    await acting(father,()=>q("select set_assignment_progress($1,$2,true)",[task,child]));
+    expect((await q("select aulanexo_private.push_notice_visible($1) as visible",[rows[0].id])).rows[0].visible).toBe(false);
+  });
+  it("muestra al estudiante solo las observaciones que se le compartieron", async () => {
+    const save=(report:string,pupil:string,share:boolean)=>acting(director,()=>q(
+      "select save_student_agenda_report($1,$2,null,'positive','Participó en la actividad de lectura.',null,null,null,$3)",
+      [report,pupil,share]));
+    await save(id(110),child,false);
+    await save(id(111),child,true);
+    await save(id(112),otherChild,true);
+    const reports=await as(kid,()=>q("select student_agenda_reports($1) as result",[child]));
+    expect(reports.rows[0].result.map((report:{id:string})=>report.id)).toEqual([id(111)]);
+    await expect(as(kid,()=>q("select student_agenda_reports($1)",[otherChild]))).rejects.toThrow(/compartidos contigo/);
+    await expect(as(stranger,()=>q("select student_agenda_reports($1)",[child]))).rejects.toThrow(/compartidos contigo/);
+  });
   it("solo permite al estudiante habilitado entregar su propia tarea", async () => {
     await assignment();
     for (const user of [mother, father, teacher, owner, stranger])

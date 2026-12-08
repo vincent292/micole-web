@@ -2,3 +2,10 @@
 
 .gradebook-page>.view-top{display:none}.gradebook-page{padding:18px 24px}@media(max-width:700px){.gradebook-page{padding:12px}}
 .grade-sheet-table th{font-size:12px;letter-spacing:0;text-transform:none;line-height:1.4}.grade-sheet-table .grade-sheet-name{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}.grade-sheet-cell input,.grade-sheet-cell select,.grade-sheet-search{font-family:inherit;font-size:14px;color:#263238;border:1px solid #cfdaee;border-radius:8px;background:#fff;min-height:40px;padding:8px 10px;outline-color:#3d6ef7}.grade-sheet-table thead th>span{font-weight:600}.grade-sheet-cell-meta{letter-spacing:0;text-transform:none}.grade-sheet-cell input:focus,.grade-sheet-cell select:focus,.grade-sheet-search:focus{border-color:#3d6ef7;box-shadow:0 0 0 2px #3d6ef71a}.grade-sheet-search{height:42px}
+
+.trimester-settings { margin: 14px 0; }
+.trimester-grade-row { border-top: 1px solid var(--line, #dce5ef); padding: 14px 0; }
+.trimester-grade-row > summary { cursor: pointer; padding-block: 8px; }
+.trimester-grade-row .form-grid { margin: 8px 0; }
+.trimester-grade-row .planning-actions { align-items: center; }
+.trimester-marks-table{margin-top:16px}.trimester-marks-table caption{text-align:left;padding:0 0 8px;font-weight:600}.trimester-marks-table input[type=number]{width:5.5rem;min-width:4.5rem}.trimester-marks-table th[scope=row]{min-width:11rem}.trimester-marks-table td small,.trimester-marks-table td .mini-btn{display:block;margin-top:5px}.trimester-marks-table th,.trimester-marks-table td{vertical-align:top}

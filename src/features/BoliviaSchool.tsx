@@ -1,3 +1,4 @@
+import { AcademicCentralizer } from "./AcademicCentralizer";
 import { officialFields } from "../lib/institutionOfficial";
 import { ArrowRight, FileText, CalendarDays, Users } from "lucide-react";
 import { useState } from "react";
@@ -13,7 +14,6 @@ import type { PageProps } from "./Pages";
 import { rpc } from "../lib/repository";
 import { useAcademicPlanning } from "../lib/useAcademicPlanning";
 import {
-  centralizerCsv,
   documentKinds,
   documentStatuses,
   type BoliviaWorkspace,
@@ -48,16 +48,6 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
       setBusy(false);
     }
   }
-  const [recordRoom,setRecordRoom] = useState(""), [recordTerm,setRecordTerm] = useState(""), [recordPage,setRecordPage] = useState(0);
-  const cards = d?.cards.filter(card => (!recordRoom || card.classroom_id === recordRoom) && (!recordTerm || card.term_id === recordTerm)) || [];
-  const orderedCards = [...cards].sort((a,b)=>a.content.studentName.localeCompare(b.content.studentName,"es"));
-  const pageCount = Math.max(1,Math.ceil(orderedCards.length/50));
-  const currentPage = Math.min(recordPage,pageCount-1);
-  const shownCards = orderedCards.slice(currentPage*50,(currentPage+1)*50);
-  const subjects = [...new Set(cards.flatMap(card => card.content.subjects.map(subject => subject.subject)))];
-  const terms = [...new Map((d?.cards || []).map(card => [card.term_id,card.content.termName])).entries()];
-  const structure = useAcademicPlanning<{settings:{pass_mark:number}}>("academic_structure",{p_school:p.school?.id},d?.canManage ? p.school?.id : undefined);
-  const passMark = structure.data?.settings?.pass_mark ?? null;
   const documents =
     d?.documents.filter((v) =>
       tab === "support"
@@ -87,7 +77,7 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
     <section className="bolivia-school">
       <SectionTitle
         title={p.initialTab === "records" ? "Centralizadores de notas" : "Planificación y apoyo"}
-        subtitle={p.initialTab === "records" ? "Consulta y descarga las notas publicadas por curso y período." : "Planificación, apoyo pedagógico y documentos de la gestión."}
+        subtitle={p.initialTab === "records" ? "Consulta y descarga las notas publicadas por curso y trimestre." : "Planificación, apoyo pedagógico y documentos de la gestión."}
       />
       {(error || ws.error) && (
         <p role="alert" className="message error">
@@ -103,7 +93,6 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
                 value={year || d.year?.id || ""}
                 onChange={(e) => {
                   setYear(e.target.value);
-                  setRecordRoom("");setRecordTerm("");setRecordPage(0);
                   setError("");
                 }}
               >
@@ -115,7 +104,7 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
               </select>
             </Field>
           </div>
-          {!d.rooms.length ? (
+          {!d.rooms.length && tab !== "records" ? (
             <Empty
               title="Configura los niveles del colegio"
               subtitle="Indica Primaria o Secundaria en la sede y en el nivel del aula, o asigna el grado oficial desde Evaluación. Kínder y guardería conservan su funcionamiento."
@@ -283,38 +272,11 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
                   ))}
                 </>
               )}
-              {tab === "records" && d.canManage && (
-                <article className="bolivia-panel">
-                  <h3>Centralizador de notas publicadas</h3>
-                  <Button
-                    disabled={!cards.length}
-                    onClick={() => {
-                      const url = URL.createObjectURL(
-                        new Blob([centralizerCsv(cards)], {
-                          type: "text/csv;charset=utf-8",
-                        }),
-                      );
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = `centralizador-interno-${d.year?.year}.csv`;
-                      link.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    }}
-                  >
-                    Descargar centralizador CSV
-                  </Button>
-                  <div className="planning-filters">
-                    <Field label="Curso del centralizador" name="centralizerRoom"><select value={recordRoom} onChange={e=>{setRecordRoom(e.target.value);setRecordPage(0);}}><option value="">Todos los cursos</option>{d.rooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select></Field>
-                    <Field label="Período del centralizador" name="centralizerTerm"><select value={recordTerm} onChange={e=>{setRecordTerm(e.target.value);setRecordPage(0);}}><option value="">Todos los períodos</option>{terms.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></Field>
-                  </div>
-                  {cards.length ? <div className="responsive-table centralizer-table"><table><caption>Notas publicadas · Gestión {d.year?.year}</caption><thead><tr><th>Estudiante</th><th>Curso</th><th>Período</th>{subjects.map(name=><th key={name}>{name}</th>)}</tr></thead><tbody>{shownCards.map(card=><tr key={card.id}><th scope="row">{card.content.studentName}</th><td>{card.content.classroomName}</td><td>{card.content.termName}</td>{subjects.map(name=>{const subject=card.content.subjects.find(subject=>subject.subject===name),score=subject?.score,complete=!!subject && subject.missing===0 && score != null;return <td key={name} className={complete && passMark !== null && score < passMark ? 'grade-below-minimum' : ''}>{complete ? score.toFixed(1) : subject ? 'Pendiente' : '—'}</td>;})}</tr>)}</tbody></table></div> : <Empty title="Sin libretas publicadas para esta selección" subtitle="Las notas aparecerán cuando se publiquen las libretas del período."/>}
-                  {pageCount > 1 && <div className="planning-actions"><Button variant="secondary" disabled={currentPage===0} onClick={()=>setRecordPage(currentPage-1)}>Anterior</Button><span>Página {currentPage+1} de {pageCount}</span><Button variant="secondary" disabled={currentPage+1>=pageCount} onClick={()=>setRecordPage(currentPage+1)}>Siguiente</Button></div>}
-                  {structure.error && <p role="alert" className="message error">No pudimos cargar la nota mínima de aprobación. Actualiza la página antes de interpretar los colores.</p>}
-                  <p>Las notas completas inferiores al mínimo de aprobación se destacan en rojo. Los resultados pendientes conservan su estado.</p>
-                  <p>{cards.length} publicaciones en esta selección.</p>
-                  <details><summary>Sobre este informe</summary><p>Informe interno MiCole. No sustituye la Libreta Escolar Electrónica del SIE. La integración y el formato de envío al SIE quedan pendientes de documentación oficial.</p></details>
-                </article>
+              {tab === "records" && d.canManage && d.year && p.school && (
+                <AcademicCentralizer key={d.year.id} yearId={d.year.id} school={p.school}
+                  subjectTeachers={p.store.data.subjectTeachers} teachers={p.store.data.teachers} />
               )}
+              {tab === "records" && d.canManage && !d.year && <Empty title="Sin gestiones académicas configuradas" />}
             </>
           )}
           {edit && (

@@ -1,0 +1,90 @@
+.family-week-schedule,
+.family-subject-grid,
+.family-materials {
+  display: grid;
+  gap: 0.8rem;
+  margin-block: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+}
+
+.family-week-day {
+  min-width: 0;
+  padding: 0.85rem;
+}
+
+.family-week-day h3 {
+  margin: 0 0 0.75rem;
+}
+
+.family-week-day ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.family-week-day li {
+  display: grid;
+  gap: 0.15rem;
+  border-block-start: 1px solid var(--line, #dae2ee);
+  padding-block: 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.family-week-day li small,
+.family-week-day li span {
+  font-size: 0.82rem;
+}
+
+.family-subject-card {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.65rem;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+  min-height: 7rem;
+  overflow-wrap: anywhere;
+}
+
+.family-subject-card:hover {
+  border-color: currentColor;
+}
+
+.assignment-priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  border-radius: 100px;
+  background: #e7edf5;
+  color: #35455b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 0.3rem 0.6rem;
+}
+
+.assignment-priority.priority-urgent {
+  background: #fbe0e0;
+  color: #961e2e;
+}
+
+.assignment-priority.priority-soon {
+  background: #fff0bf;
+  color: #765000;
+}
+
+.assignment-priority.priority-later {
+  background: #d9f4e2;
+  color: #185b37;
+}
+
+@media (max-width: 575px) {
+  .family-week-schedule {
+    grid-template-columns: 1fr;
+  }
+
+  .family-subject-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

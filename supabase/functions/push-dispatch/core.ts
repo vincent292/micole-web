@@ -44,6 +44,10 @@ export function firebaseMessage(item: Delivery) {
   const kind = item.isTest === true ? item.testKind || item.kind : item.kind;
   let [title, body] = copy[category];
   if (kind === "assignment_published") title = "Nueva tarea en MiCole";
+  if (kind.startsWith("assignment_due_")) {
+    title = "Tarea próxima a vencer";
+    body = "Consulta las tareas pendientes en MiCole.";
+  }
   if (kind.startsWith("assignment_submitted_"))
     title = "Nueva entrega de tarea";
   if (kind.startsWith("assignment_reviewed_"))

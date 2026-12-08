@@ -39,6 +39,11 @@ export function isKinderClassroom(room: Classroom, school: School | undefined): 
   return isEarlyChildhoodLevel(room.level) || isKinderWorkspace(school);
 }
 
+export function allowsDailyCare(room: Classroom, school: School | undefined): boolean {
+  return isKinderClassroom(room, school) &&
+    /^(guarderia|nidito|maternal)(?:\s|$)/.test(normalized(room.level));
+}
+
 const primaryKeys = ["overview", "classrooms", "family", "care", "studentAttendance", "journal", "gradebook", "students", "requests", "announcements", "messages", "calendar", "gallery", "payments"];
 export function kinderPageLabel(key: string, role: Role, fallback: string): string {
   const labels: Record<string, string> = {

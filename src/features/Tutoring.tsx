@@ -28,6 +28,7 @@ import {
   type Interview,
 } from "../lib/tutoring";
 import { totalLabel } from "../lib/gradeSheet";
+import { allowsDailyCare } from "../lib/kinder";
 export function Interviews(
   p: PageProps & { roomId?: string; childId?: string },
 ) {
@@ -797,7 +798,7 @@ export function Tutoring(p: PageProps & { roomId: string; childId?: string }) {
               </p>
             ))}
           </section>
-          <section className="panel">
+          {p.store.data.classrooms.some(room=>room.id===p.roomId&&allowsDailyCare(room,p.school))&&<section className="panel">
             <h3>Cuidados y observaciones recientes</h3>
             {data.care.length ? (
               data.care.map((c) => (
@@ -809,7 +810,7 @@ export function Tutoring(p: PageProps & { roomId: string; childId?: string }) {
             ) : (
               <p>Sin cuidados registrados para este alumno.</p>
             )}
-          </section>
+          </section>}
           <Button variant="secondary" onClick={()=>p.go(`classrooms?classroom=${p.roomId}&tab=interviews&student=${child.id}`)}>Ver entrevistas y coordinación de este alumno</Button>
           {form && (
             <CoordinationDialog

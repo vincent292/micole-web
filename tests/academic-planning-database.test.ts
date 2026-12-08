@@ -734,4 +734,220 @@ it("la vista familiar solo expone horarios publicados y la de Secretaría no mue
   expect(ws.versions).toHaveLength(1);
   expect(ws.versions[0].config.unavailable).toBeUndefined();
   expect(ws.versions[0].lessons).toHaveLength(2);
+  const family=(await as(mother,"select family_timetable($1) data",[child])).rows[0].data;
+  expect(family.versions.map((item:{id:string})=>item.id)).toEqual([v]);
+  await expect(as(stranger,"select family_timetable($1)",[child])).rejects.toThrow(/estudiante autorizado/);
+});
+
+it("publica el total trimestral inmutable conservando la autoevaluación del alumno y el parcial de sus actividades", async () => {
+  const subject = await subjectFixture();
+  const term = id(61);
+  await policy();
+  const capture = "select configure_trimester_capture($1,$2,now()-interval '1 hour',now()+interval '7 days',array[15,40,40,5]::numeric[])";
+  await mutate(director, capture, [term, 3]);
+  await mutate(director, "select set_trimester_capture_subject($1,$2,true)", [term, subject]);
+  const assessment = (await mutate(teacher, "select save_assessment($1::jsonb) id", [JSON.stringify({
+    term_id: term, classroom_id: room, class_subject_id: subject, title: "Examen del parcial 3",
+    assessment_date: "2026-03-01", max_score: 100, weight: 1, dimension: "saber", partial_no: 3,
+  })])).rows[0].id;
+  await mutate(teacher, "select save_assessment_scores($1,$2::jsonb)", [assessment,
+    JSON.stringify([{ student_id: child, score: 80, revision: 0 }]),
+  ]);
+  await expect(mutate(director, capture, [term, 2])).rejects.toThrow(/reasigna las evaluaciones/i);
+  const studentView = () => as(kid, "select student_trimester_activities($1,$2) data", [child, term]);
+  const teacherView = () => as(teacher, "select trimester_teacher_marks($1,$2) data", [term, subject]);
+  expect((await studentView()).rows[0].data.subjects[0].activities[0]).toMatchObject({ partial: 3, score: 80 });
+  expect((await teacherView()).rows[0].data).toMatchObject({
+    weights: [10, 45, 40, 5], rows: [{ self: null, saberSuggestion: { score: 36, graded: 1, total: 1 } }],
+  });
+  await mutate(kid, "select save_student_self_evaluation($1,$2,4)", [term, subject]);
+  const submit = "select submit_trimester_marks($1,$2,$3,$4,36,35,$5)";
+  await expect(mutate(teacher, submit, [term, subject, child, 9, 5])).rejects.toThrow(/autoevaluación del estudiante cambió/i);
+  await mutate(teacher, submit, [term, subject, child, 9, null]);
+  await expect(mutate(teacher, submit, [term, subject, child, 8, null])).rejects.toThrow(/notas enviadas ya están cerradas/i);
+  await expect(mutate(kid, "select save_student_self_evaluation($1,$2,3)", [term, subject])).rejects.toThrow(/ya fue enviada/i);
+  const centralizer = (actor = director) => as(actor, "select academic_centralizer($1,$2,$3) data", [school, yearKey, term]);
+  expect((await centralizer()).rows[0].data.cards).toHaveLength(0);
+  await expect(centralizer(teacher)).rejects.toThrow(/solo dirección/i);
+  await mutate(director, "select close_academic_term($1)", [term]);
+  const data = (await centralizer()).rows[0].data;
+  expect(data.roster).toContainEqual(expect.objectContaining({ studentId: child, classroomId: room }));
+  expect(data.cards[0].content.subjects[0]).toMatchObject({ score: 84, missing: 0, maxScore: 100 });
+});
+
+it("la agenda distingue lectura y respuesta escrita y conserva su contexto académico", async () => {
+  const subject = (await mutate(director, "select configure_class_subject_details($1,'Historia',$2,true,$3::jsonb) id", [
+    room, [teacherId], JSON.stringify({ area: "Ciencias sociales", modality: "Presencial", specialty: "" }),
+  ])).rows[0].id;
+  const metadata = await q("select s.academic_area,cs.modality,cs.specialty from school_subjects s join class_subjects cs on cs.subject_id=s.id where cs.id=$1", [subject]);
+  expect(metadata.rows[0]).toEqual({ academic_area: "Ciencias sociales", modality: "Presencial", specialty: null });
+  await q("insert into student_guardians(student_id,user_id,relationship,verified_at,can_view) values($1,$2,'mother',now(),true)", [child, mother]);
+  await q("insert into school_memberships(school_id,user_id,role) values($1,$2,'guardian') on conflict do nothing", [school, mother]);
+  const item = id(215);
+  await mutate(teacher, "select save_course_observation($1,$2,$3,'positive','Excelente participación',null,$4,2)", [item, child, subject, id(61)]);
+  const read = (actor: string, partial = 2) => as(actor, "select course_agenda($1,$2,$3,$4,$5) data", [room, child, id(61), partial, subject]);
+  expect((await read(director)).rows[0].data.items[0]).toMatchObject({ title: "Reconocimiento", subject: "Historia", partial: 2, seen: false, replied: false });
+  expect((await read(director, 1)).rows[0].data.items).toHaveLength(0);
+  expect((await read(mother)).rows[0].data.items[0].canRespond).toBe(true);
+  await mutate(mother, "select respond_course_agenda('observation',$1,$2,null)", [item, child]);
+  expect((await read(director)).rows[0].data.items[0]).toMatchObject({ seen: true, replied: false });
+  await mutate(mother, "select respond_course_agenda('observation',$1,$2,'Gracias por compartir.')", [item, child]);
+  expect((await read(director)).rows[0].data.items[0]).toMatchObject({ seen: true, replied: true, replies: [{ body: "Gracias por compartir." }] });
+  const announcement = id(217);
+  await mutate(director, "select save_announcement($1::jsonb)", [JSON.stringify({
+    id: announcement, school_id: school, classroom_id: room, title: "Aviso del parcial", content: "Aviso de prueba",
+    audience: "families", requires_acknowledgment: true, term_id: id(61), partial_no: 2,
+  })]);
+  await mutate(mother, "select respond_course_agenda('announcement',$1,$2,null)", [announcement, child]);
+  const confirmation = await q("select acknowledged_at from announcement_receipts where announcement_id=$1 and user_id=$2", [announcement, mother]);
+  expect(confirmation.rows[0].acknowledged_at).toBeTruthy();
+  const agenda = await as(director, "select course_agenda($1,$2,$3,2,null) data", [room, child, id(61)]);
+  expect(agenda.rows[0].data.items).toContainEqual(expect.objectContaining({ id: announcement, partial: 2, seen: true, replied: false }));
+});
+
+it("el docente puede completar la autoevaluación pendiente al enviar y el plazo bloquea nuevos envíos", async () => {
+  const subject = await subjectFixture();
+  const semester = id(61);
+  await mutate(director, "select configure_trimester_capture($1,3,now()-interval '7 days',now()-interval '1 minute',array[10,45,40,5]::numeric[])", [semester]);
+  await mutate(director, "select set_trimester_capture_subject($1,$2,true)", [semester, subject]);
+  const submit = "select submit_trimester_marks($1,$2,$3,10,45,40,5)";
+  await expect(mutate(teacher, submit, [semester, subject, child])).rejects.toThrow(/ventana de carga está cerrada/i);
+  await mutate(director, "select configure_trimester_capture($1,3,now()-interval '1 hour',now()+interval '7 days',array[10,45,40,5]::numeric[])", [semester]);
+  await mutate(teacher, submit, [semester, subject, child]);
+  const data = await as(teacher, "select trimester_teacher_marks($1,$2) data", [semester, subject]);
+  expect(data.rows[0].data.rows[0]).toMatchObject({ self: 5, source: "teacher" });
+});
+
+it("guarda el parcial de asistencia con el trimestre resuelto por fecha", async () => {
+  const subject = await subjectFixture();
+  await q("update enrollment_history set started_on='2026-01-01' where student_id=$1 and classroom_id=$2", [child, room]);
+  const day = "2026-03-02";
+  const records = JSON.stringify([{ studentId: child, status: "present", note: "" }]);
+  const writeSubject = "select save_subject_attendance($1,$2,'08:00',$3::jsonb,0,true,'',$4)";
+  await expect(mutate(teacher, writeSubject, [subject, day, records, 4])).rejects.toThrow(/selecciona un parcial/i);
+  await mutate(teacher, writeSubject, [subject, day, records, 2]);
+  const getSubject = await as(teacher, "select subject_attendance_workspace($1,$2,'08:00',null) data", [subject, day]);
+  expect(getSubject.rows[0].data.period).toEqual({ term: "Periodo 2026", count: 3, partial: 2 });
+  const params = [room, day, records, id(216), 2];
+  const writeDay = "select save_student_attendance($1,$2,$3::jsonb,0,false,'',$4,null,$5) data";
+  const result = (await mutate(teacher, writeDay, params)).rows[0].data;
+  expect(result.partial).toBe(2);
+  expect((await mutate(teacher, writeDay, params)).rows[0].data).toEqual(result);
+  await expect(mutate(teacher, writeDay, [room, day, records, id(216), 1])).rejects.toThrow(/otro parcial/i);
+  const getDay = await as(teacher, "select student_attendance_workspace($1,$2,'2026-03-01',null) data", [room, day]);
+  expect(getDay.rows[0].data).toMatchObject({ period: { term: "Periodo 2026", count: 3 }, records: [{ partial: 2 }] });
+  const week = await as(teacher, "select student_attendance_week($1,$2,null) data", [room, day]);
+  expect(week.rows[0].data.days[0]).toMatchObject({ date: day, term: "Periodo 2026", partial: 2 });
+  await expect(mutate(director, "select configure_trimester_capture($1,1,null,null,array[10,45,40,5]::numeric[])", [id(61)]))
+    .rejects.toThrow(/conserva los parciales/i);
+});
+
+it("separa la activación, el borrador y el cierre conservando la planilla previa y una corrección auditada", async () => {
+  const term = id(61);
+  const subject = await subjectFixture();
+  await policy();
+  await fillTerm(term, subject, 80);
+  const mobile = () => as(teacher, "select gradebook_workspace($1,$2,$3,null) data", [room, subject, term]);
+  const window = "select configure_trimester_capture($1,3,$2::timestamptz,$3::timestamptz,array[10,45,40,5]::numeric[])";
+  const open = "select configure_trimester_capture($1,3,now()-interval '1 hour',now()+interval '7 days',array[10,45,40,5]::numeric[])";
+  const enable = "select set_trimester_capture_subject($1,$2,$3)";
+  const preview = (actor = director) => as(actor, "select academic_centralizer_preview($1,$2,$3) data", [school, yearKey, term]);
+  await q("insert into school_memberships(school_id,user_id,role) values($1,$2,'director')", [other, stranger]);
+  await expect(mutate(stranger, enable, [term, subject, true])).rejects.toThrow(/dirección habilita/i);
+  await expect(preview(stranger)).rejects.toThrow(/solo dirección/i);
+  await expect(preview(teacher)).rejects.toThrow(/solo dirección/i);
+  expect((await mobile()).rows[0].data.roster[0].total.score).toBe(80);
+  await mutate(director, "select configure_trimester_capture($1,3,now()+interval '1 day',now()+interval '8 days',array[10,45,40,5]::numeric[])", [term]);
+  const raw = (await as(teacher, "select trimester_teacher_marks($1,$2) data", [term, subject])).rows[0].data;
+  expect(raw).toMatchObject({ enabled: false, open: false, rows: [] });
+  expect((await mobile()).rows[0].data.roster[0].total.score).toBe(80);
+  await mutate(director, enable, [term, subject, true]);
+  expect((await mobile()).rows[0].data.roster[0].total.score).toBe(80);
+  await expect(mutate(director, "select close_academic_term($1)", [term])).rejects.toThrow(/faltan notas finales/i);
+  expect((await preview()).rows[0].data.previews[0].content.subjects[0]).toMatchObject({ missing: 1, score: null });
+  await mutate(director, open, [term]);
+  const pendingAssessment = { term_id: term, classroom_id: room, class_subject_id: subject, title: "Actividad pendiente",
+    assessment_date: "2026-03-05", max_score: 100, weight: 1, dimension: "saber" };
+  await mutate(teacher, "select save_assessment($1::jsonb)", [JSON.stringify(pendingAssessment)]);
+  const suggestion = (await as(teacher, "select trimester_teacher_marks($1,$2) data", [term, subject])).rows[0].data.rows[0].saberSuggestion;
+  expect(suggestion).toEqual({ score: 36, graded: 1, total: 2 });
+  const row = { student_id: child, ser: 8, saber: 36, hacer: 32, self_mark: 3, expected_self: null, draft_revision: 0 };
+  const batch = (submit: boolean, changes = {}) => mutate(teacher, "select save_trimester_capture_batch($1,$2,$3::jsonb,$4)",
+    [term, subject, JSON.stringify([{ ...row, ...changes }]), submit]);
+  await batch(false);
+  expect((await preview()).rows[0].data.previews[0].content.subjects[0]).toMatchObject({ missing: 0, score: 79 });
+  await expect(batch(false)).rejects.toThrow(/cambió un borrador/i);
+  await mutate(kid, "select save_student_self_evaluation($1,$2,5)", [term, subject]);
+  await expect(batch(true, { draft_revision: 1 })).rejects.toThrow(/cambió una autoevaluación/i);
+  await batch(true, { draft_revision: 1, expected_self: 5, self_mark: null });
+  expect((await mobile()).rows[0].data.roster[0].total.score).toBe(81);
+  await mutate(director, window, [term, null, null]);
+  const correction = "select correct_trimester_marks($1,$2,$3,$4,9,37,33,$5,'Transcripción verificada en acta')";
+  await expect(mutate(teacher, correction, [term, subject, child, 1, 5])).rejects.toThrow(/solo dirección/i);
+  await expect(mutate(director, correction, [term, subject, child, 1, 4])).rejects.toThrow(/conserva la autoevaluación/i);
+  await mutate(director, correction, [term, subject, child, 1, 5]);
+  await expect(mutate(director, correction, [term, subject, child, 1, 5])).rejects.toThrow(/la nota cambió/i);
+  const audit = await q("select summary from audit_events where entity='trimester_marks' and entity_id=$1 and school_id=$2", [child, school]);
+  expect(audit.rows[0].summary).toMatchObject({ revision: 2, before: { ser: 8, self: 5 }, after: { ser: 9, self: 5 } });
+  await mutate(director, "select close_academic_term($1)", [term]);
+  const published = (await as(director, "select academic_centralizer($1,$2,$3) data", [school, yearKey, term])).rows[0].data;
+  expect(published.cards[0].content.subjects[0].score).toBe(84);
+  expect((await preview()).rows[0].data.previews).toHaveLength(0);
+  await expect(mutate(director, correction, [term, subject, child, 2, 5])).rejects.toThrow(/trimestre abierto/i);
+});
+
+it("agrupa un comunicado dirigido, conserva el detalle familiar y audita su reclasificación", async () => {
+  const second = id(291);
+  const announcement = id(292);
+  const term = id(61);
+  await q("insert into students(id,school_id,classroom_id,first_name,last_name,status,profile_complete) values($1,$2,$3,'Segundo','Alumno','active',true)", [second, school, room]);
+  await q("insert into student_guardians(student_id,user_id,relationship,verified_at,can_view) values($1,$2,'mother',now(),true)", [child, mother]);
+  await q("insert into school_memberships(school_id,user_id,role) values($1,$2,'guardian') on conflict do nothing", [school, mother]);
+  await mutate(director, "select save_announcement($1::jsonb)", [JSON.stringify({
+    id: announcement, school_id: school, classroom_id: room, target_student_ids: [child, second], title: "Aviso único",
+    content: "Reunión durante el trimestre", audience: "families", requires_acknowledgment: true, term_id: term, partial_no: 2,
+  })]);
+  await mutate(mother, "select respond_course_agenda('announcement',$1,$2,'Confirmo asistencia')", [announcement, child]);
+  const agenda = async (partial: number, student: string | null = null) => (await as(director,
+    "select course_agenda($1,$2,$3,$4,null) data", [room, student, term, partial])).rows[0].data.items;
+  expect(await agenda(2)).toEqual([expect.objectContaining({ id: announcement, recipientCount: 2, readCount: 1, replyCount: 1 })]);
+  expect(await agenda(2, child)).toEqual([expect.objectContaining({ id: announcement, recipientCount: 1, readCount: 1, replyCount: 1 })]);
+  expect(await agenda(2, second)).toEqual([expect.objectContaining({ id: announcement, recipientCount: 1, readCount: 0, replyCount: 0 })]);
+  const correct = "select correct_course_agenda_context('announcement',$1,0,$2,3,'El aviso corresponde al parcial tres')";
+  await expect(mutate(teacher, correct, [announcement, term])).rejects.toThrow(/no está disponible/i);
+  await mutate(director, correct, [announcement, term]);
+  expect(await agenda(2)).toHaveLength(0);
+  expect(await agenda(3)).toEqual([expect.objectContaining({ id: announcement, partial: 3, contextRevision: 1, replyCount: 1 })]);
+  const stored = await q("select partial_no from announcements where id=$1", [announcement]);
+  expect(stored.rows[0].partial_no).toBe(2);
+  const audit = await q("select summary from audit_events where entity='course_agenda' and entity_id=$1", [announcement]);
+  expect(audit.rows[0].summary).toMatchObject({ before: { partial: 2 }, after: { partial: 3 } });
+});
+
+it("mantiene modalidad y especialidad por curso al reutilizar una materia del catálogo", async () => {
+  const secondRoom = id(302);
+  await q("insert into classrooms(id,school_id,name,academic_year) values($1,$2,'Otro paralelo',2026)", [secondRoom, school]);
+  const command = "select configure_class_subject_details($1,'Técnica Tecnológica',$2,true,$3::jsonb) id";
+  const first = (await mutate(director, command, [room, [teacherId], JSON.stringify({ area: "Tecnología", modality: "Presencial", specialty: "Robótica" })])).rows[0].id;
+  const second = (await mutate(director, command, [secondRoom, [teacherId], JSON.stringify({ modality: "Mixta", specialty: "Electricidad" })])).rows[0].id;
+  const entries = await q("select cs.id,cs.subject_id,cs.modality,cs.specialty,s.academic_area from class_subjects cs join school_subjects s on s.id=cs.subject_id where cs.id=any($1)", [[first, second]]);
+  const byId = new Map(entries.rows.map(row => [row.id, row]));
+  expect(byId.get(first)).toMatchObject({ modality: "Presencial", specialty: "Robótica", academic_area: "Tecnología" });
+  expect(byId.get(second)).toMatchObject({ modality: "Mixta", specialty: "Electricidad", academic_area: "Tecnología", subject_id: byId.get(first).subject_id });
+});
+
+it("una corrección de la nota original deja el reforzamiento aprobado pendiente de revisión", async () => {
+  const term = id(61);
+  const subject = await subjectFixture();
+  await policy();
+  await mutate(director, "select configure_trimester_capture($1,3,now()-interval '1 hour',now()+interval '7 days',array[10,45,40,5]::numeric[])", [term]);
+  await mutate(director, "select set_trimester_capture_subject($1,$2,true)", [term, subject]);
+  await mutate(teacher, "select submit_trimester_marks($1,$2,$3,5,20,18,2)", [term, subject, child]);
+  const reinforcement = (await mutate(director, "select authorize_reinforcement($1,$2,$3,$4,'Refuerzo pedagógico documentado') id", [term, room, subject, child])).rows[0].id;
+  await mutate(director, "select save_reinforcement($1,1,60,true)", [reinforcement]);
+  await mutate(director, "select correct_trimester_marks($1,$2,$3,1,6,20,18,2,'Corrige transcripción original')", [term, subject, child]);
+  const status = await q("select status,revision,approved_by from academic_reinforcements where id=$1", [reinforcement]);
+  expect(status.rows[0]).toEqual({ status: "pending", revision: 3, approved_by: null });
+  const history = await q("select current_value->>'status' status from academic_reinforcement_changes where reinforcement_id=$1", [reinforcement]);
+  expect(history.rows.map(row => row.status)).toEqual(expect.arrayContaining(["approved", "pending"]));
 });

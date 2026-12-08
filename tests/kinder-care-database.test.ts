@@ -39,9 +39,9 @@ beforeAll(async () => {
   await q("insert into aulanexo_private.platform_admin_allowlist(email) values('kinder-owner@test.bo') on conflict do nothing");
   for (const [user, email] of [[owner, "kinder-owner@test.bo"], [director, "kinder-director@test.bo"], [teacher, "kinder-teacher@test.bo"], [guardian, "kinder-parent@test.bo"], [outsider, "kinder-outside@test.bo"]]) await q("insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())", [user, email]);
   await q("insert into platform_admins(user_id) values($1) on conflict do nothing", [owner]);
-  await q("insert into schools(id,name,slug,status,education_levels) values($1,'Kínder de prueba','kinder-care','active',array['Inicial']),($2,'Otra institución','kinder-other','active',array['Inicial'])", [school, foreignSchool]);
+  await q("insert into schools(id,name,slug,status,education_levels) values($1,'Kínder de prueba','kinder-care','active',array['Guardería']),($2,'Otra institución','kinder-other','active',array['Guardería'])", [school, foreignSchool]);
   await q("insert into school_memberships(school_id,user_id,role) values($1,$2,'director'),($1,$3,'teacher'),($1,$4,'guardian'),($1,$5,'teacher')", [school, director, teacher, guardian, outsider]);
-  await q("insert into classrooms(id,school_id,name,level,academic_year,active) values($1,$2,'Sala Inicial','Inicial',2026,true),($3,$2,'Otra sala','Inicial',2026,true),($4,$5,'Sala ajena','Inicial',2026,true)", [room, school, secondRoom, foreignRoom, foreignSchool]);
+  await q("insert into classrooms(id,school_id,name,level,academic_year,active) values($1,$2,'Sala maternal','Maternal',2026,true),($3,$2,'Otra sala','Guardería',2026,true),($4,$5,'Sala ajena','Guardería',2026,true)", [room, school, secondRoom, foreignRoom, foreignSchool]);
   await q("insert into teachers(id,school_id,user_id,name,email,status) values($1,$2,$3,'Maestra de prueba','kinder-teacher@test.bo','active')", [id(50), school, teacher]);
   await q("insert into teacher_classrooms(school_id,teacher_id,classroom_id) values($1,$2,$3)", [school, id(50), room]);
   for (const [student, classroom, institution, status] of [[first, room, school, "active"], [second, room, school, "active"], [elsewhere, secondRoom, school, "active"], [foreignChild, foreignRoom, foreignSchool, "active"], [pending, room, school, "pending"], [inactive, room, school, "inactive"]]) await q("insert into students(id,school_id,classroom_id,first_name,last_name,birth_date,status,profile_complete) values($1,$2,$3,'Niño','Prueba','2022-01-01',$4,true)", [student, institution, classroom, status]);
@@ -102,6 +102,15 @@ describe("cuidados del aula y modo kínder", () => {
     expect((await q("select created_by from care_records")).rows[0].created_by).toBe(teacher);
     expect((await q("select actor_id from aulanexo_private.care_batch_requests")).rows[0].actor_id).toBe(owner);
     await expect(batch(owner, [care(foreignChild)], id(107), "2026-10-20", foreignRoom, foreignSchool, session.id)).rejects.toThrow(/Solo Dirección/);
+  });
+  it("aplica los cuidados por nivel del aula y por modalidad de la institución", async () => {
+    await q("update classrooms set level='Inicial' where id=$1", [room]);
+    await expect(batch(director)).rejects.toThrow(/aulas de guardería/);
+    await q("update classrooms set level='Maternal' where id=$1", [room]);
+    await q("update schools set workspace_mode='school' where id=$1", [school]);
+    await expect(batch(director)).rejects.toThrow(/aulas de guardería/);
+    await q("update schools set workspace_mode='auto' where id=$1", [school]);
+    await expect(batch(director)).resolves.toBeDefined();
   });
   it("Dirección elige el modo de trabajo, conserva omisiones y no cambia autorizaciones", async () => {
     expect((await q("select workspace_mode from schools where id=$1", [school])).rows[0].workspace_mode).toBe("auto");

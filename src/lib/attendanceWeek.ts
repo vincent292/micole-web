@@ -19,6 +19,8 @@ export interface AttendanceWeek {
   roster: AttendancePupil[];
   days: (SchoolDay & {
     sessionStatus?: "draft" | "confirmed";
+    term?: string | null;
+    partial?: number | null;
     studentIds: string[];
   })[];
   records: AttendanceRecord[];

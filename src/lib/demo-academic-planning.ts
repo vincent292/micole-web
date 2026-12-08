@@ -35,6 +35,7 @@ export function readDemoPlanning(): DemoState {
 }
 export const academicOperations = [
   "timetable_workspace",
+  "family_timetable",
   "save_timetable",
   "publish_timetable",
   "save_timetable_delegate",
@@ -75,10 +76,15 @@ export async function demoAcademicRpc(name: string, args: object) {
             d.students.some((s) => s.id === id && s.classroomId === r.id),
           ))),
   );
-  if (name === "timetable_workspace") {
+  if (name === "timetable_workspace" || name === "family_timetable") {
+    const child=name==="family_timetable" ? d.students.find(s=>s.id===p.p_student) : undefined;
+    if (name==="family_timetable" && (!child || (role==="student" ? child.id!=="a1" : role!=="guardian" || !["a1","a7"].includes(child.id)))) {
+      throw new Error("Selecciona un estudiante de tu cuenta de demostración.");
+    }
+    const childRoom=ownRooms.find(room=>room.id===child?.classroomId);
     const y =
-        life.years.find((y) => y.id === p.p_year_id) ||
-        [...life.years].sort((a, b) => b.year - a.year)[0],
+        child ? life.years.find(y=>y.year===childRoom?.academicYear)
+          : life.years.find((y) => y.id === p.p_year_id) || [...life.years].sort((a, b) => b.year - a.year)[0],
       rooms = ownRooms.filter((r) => r.academicYear === y?.year),
       subjects = d.classSubjects.filter(
         (s) => s.active && rooms.some((r) => r.id === s.classroomId),

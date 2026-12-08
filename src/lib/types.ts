@@ -138,6 +138,8 @@ export interface PlatformCharge {
   status: ChargeStatus;
 }
 export interface Announcement {
+  termId?: string;
+  partialNo?: number;
   category?: "general"|"academic"|"grades"|"health"|"pickup";
   requiresAcknowledgment?: boolean;
   remindHourly?: boolean;
@@ -387,10 +389,21 @@ export interface OperationSettings {
  id: string; schoolId: string; finalFullInstallments: number; requireAnnualMaterials: boolean;
 }
 export interface SubjectCatalogItem { id: string; name: string; normalizedName?: string }
-export interface SchoolSubject extends SubjectCatalogItem { schoolId: string }
-export interface ClassSubject { id: string; schoolId: string; classroomId: string; subjectId: string; active: boolean }
+export interface SchoolSubject extends SubjectCatalogItem {
+  schoolId: string;
+  academicArea?: string;
+}
+export interface ClassSubject {
+  id: string;
+  schoolId: string;
+  classroomId: string;
+  subjectId: string;
+  active: boolean;
+  modality?: string;
+  specialty?: string;
+}
 export interface SubjectTeacher { id: string; schoolId: string; classSubjectId: string; teacherId: string }
-export interface Assignment { id: string; schoolId: string; classroomId: string; classSubjectId?: string; title: string; instructions: string; dueAt?: string; allowLate: boolean; maxScore: number; status: 'draft' | 'published' | 'closed'; createdBy: string; createdAt: string; updatedAt: string }
+export interface Assignment { id: string; schoolId: string; classroomId: string; classSubjectId?: string; title: string; instructions: string; dueAt?: string; requiresSubmission?: boolean; allowLate: boolean; maxScore: number; status: 'draft' | 'published' | 'closed'; createdBy: string; createdAt: string; updatedAt: string }
 export interface AssignmentSubmission { id: string; schoolId: string; assignmentId: string; studentId: string; body: string; status: 'draft' | 'submitted' | 'returned' | 'reviewed'; score?: number; feedback: string; submittedBy: string; submittedAt?: string; reviewedAt?: string; updatedAt: string; revision: number }
 export interface AssignmentFile { id: string; schoolId: string; submissionId: string; fileName: string; mimeType: string; sizeBytes: number; status: 'pending' | 'ready'; uploadedBy: string; createdAt: string }
 export interface DemoRequest {id:string;schoolName:string;contactName:string;email:string;phone:string;city:string;message:string;status:'pending'|'contacted'|'closed';notes:string;createdAt:string;reviewedAt?:string}

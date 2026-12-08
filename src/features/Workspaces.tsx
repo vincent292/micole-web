@@ -7,7 +7,7 @@ import {isAcademicAdministrator} from '../lib/academicWorkspace';
 import {Care} from "./SchoolLife";
 import {classroomWork} from "../lib/classroomWork";
 import {schoolRoom} from "../lib/bolivia";
-import { isKinderClassroom, kinderClassroomNavigation } from "../lib/kinder";
+import { allowsDailyCare, isKinderClassroom, kinderClassroomNavigation } from "../lib/kinder";
 import { Interviews, Tutoring } from "./Tutoring";
 import { isClassroomTutor } from "../lib/tutoring";
 import { useMemo, useState } from "react";
@@ -77,6 +77,7 @@ function ClassroomCenter(p: PageProps & { roomId: string }) {
     rooms = schoolRooms(p.store.data, p.school?.id, p.role, p.identity),
     room = rooms.find((r) => r.id === p.roomId),
     kinderMode = !!room && isKinderClassroom(room, p.school),
+    dailyCare = !!room && allowsDailyCare(room, p.school),
     requested = params.get("tab") || (p.role === "scheduler" ? "subjects" : "today"),
     tab = Object.hasOwn(classroomTabs, requested)
       ? (requested as ClassroomTab)
@@ -126,7 +127,7 @@ function ClassroomCenter(p: PageProps & { roomId: string }) {
   const availableTabs = Object.entries(classroomTabs).filter(([key]) => {
     if (key === 'subject' || !liveMode && ['records','followup'].includes(key)) return false;
     if (['tutoring','records'].includes(key)) return p.role === 'director' || tutor;
-    if (key === 'care') return kinderMode;
+    if (key === 'care') return dailyCare;
     if (!kinderMode && ['assignments','gradebook','journal'].includes(key)) return false;
     return true;
   });
@@ -174,15 +175,15 @@ function ClassroomCenter(p: PageProps & { roomId: string }) {
       </details>}
       <div key={`${room.id}:${tab}`} className="focus-content">
         {tab === "today" && <>
-          <SectionTitle title={kinderMode ? "La jornada de tu aula" : "Tu jornada en el aula"} subtitle={kinderMode ? "Acompaña los cuidados, los descubrimientos y la comunicación con las familias." : schoolRoom(room,p.school)?"Trabaja por materia y revisa las entregas pendientes.":"Asistencia, cuidados y actividades cotidianas del grupo."}/>
+          <SectionTitle title={kinderMode ? "La jornada de tu aula" : "Tu jornada en el aula"} subtitle={schoolRoom(room,p.school)?"Trabaja por materia y revisa las entregas pendientes.":"Asistencia, actividades y comunicación con las familias."}/>
           <div className="focus-shortcuts">
             <button onClick={()=>setTab("studentAttendance")}>Pasar lista <ArrowRight size={18}/></button>
-            {kinderMode && <button onClick={() => setTab("care")}>Registrar cuidados del grupo <Heart size={18} /></button>}
+            {dailyCare && <button onClick={() => setTab("care")}>Registrar cuidados del grupo <Heart size={18} /></button>}
             <button onClick={()=>setTab("students")}>Alumnos y emergencias <Heart size={18}/></button>
             <button onClick={()=>setTab("calendar")}>Calendario del aula <ArrowRight size={18}/></button>
           </div>
           {kinderMode ? <div className="focus-grid">
-            <article className="panel focus-card kinder-day-note"><h3>Así fue su día</h3><p>Registra alimentación, descanso, higiene y ánimo para el grupo, ajustando los detalles de cada niño antes de guardar.</p><Button onClick={() => setTab("care")}>Abrir cuidados del aula</Button></article>
+            {dailyCare && <article className="panel focus-card kinder-day-note"><h3>Así fue su día</h3><p>Registra alimentación, descanso, higiene y ánimo para el grupo.</p><Button onClick={() => setTab("care")}>Abrir cuidados del aula</Button></article>}
             <article className="panel focus-card"><h3>Aprendizajes</h3><p>Acompaña los avances del grupo y consulta sus valoraciones, observaciones y recomendaciones.</p><Button variant="secondary" onClick={() => setTab("gradebook")}>Ver aprendizajes</Button></article>
             <article className="panel focus-card"><h3>Familias y recojos</h3><p>{scoped.store.data.requests.filter(request => request.status === "pending").length} solicitudes pendientes de revisión. Consulta las autorizaciones antes de confirmar una entrega.</p><Button variant="secondary" onClick={() => p.go("requests")}>Revisar permisos y recojos</Button></article>
           </div> : <div className="focus-grid">
@@ -191,7 +192,7 @@ function ClassroomCenter(p: PageProps & { roomId: string }) {
             <div className="focus-actions"><Button onClick={()=>setTab(liveMode?"subject":"assignments",`subject=${subject.id}`)}>{liveMode?"Abrir materia":"Tareas y entregas"}</Button></div>
            </article>)}
           </div>}
-          {kinderMode&&!room.subjectsEnabled&&<div className="focus-actions"><Button onClick={()=>setTab("assignments")}>Actividades del grupo</Button><Button variant="secondary" onClick={()=>setTab("care")}>Cuidados diarios</Button><Button variant="secondary" onClick={()=>setTab("journal")}>Cuaderno digital</Button><Button variant="secondary" onClick={()=>setTab("gradebook")}>Evaluaciones y seguimiento</Button></div>}
+          {kinderMode&&!room.subjectsEnabled&&<div className="focus-actions"><Button onClick={()=>setTab("assignments")}>Actividades del grupo</Button>{dailyCare && <Button variant="secondary" onClick={()=>setTab("care")}>Cuidados diarios</Button>}<Button variant="secondary" onClick={()=>setTab("journal")}>Cuaderno digital</Button><Button variant="secondary" onClick={()=>setTab("gradebook")}>Evaluaciones y seguimiento</Button></div>}
         </>}
         {tab === 'subject' && params.get('subject') && <SubjectCenter {...childProps} roomId={room.id} subjectId={params.get('subject')!}/>}
         {tab === 'followup' && <AcademicFollowup {...childProps} roomId={room.id}/>}
@@ -221,7 +222,7 @@ export function StudentRecord(p: PageProps) {
         : params.get("student") || p.student?.id;
   const child = p.students.find((s) => s.id === requestedId),
     room = p.store.data.classrooms.find((r) => r.id === child?.classroomId);
-  const tabs = recordTabs(p.role).filter(key=>liveMode||!["followup","subjects","kardex"].includes(key)).filter(key=>key!=="tutoring"||p.role==="director"||(room&&isClassroomTutor(p.store.data,p.identity,p.role,room.id))),
+  const tabs = recordTabs(p.role).filter(key=>liveMode||!["followup","subjects","kardex"].includes(key)).filter(key=>key!=="kardex"||!["guardian","student"].includes(p.role)).filter(key=>key!=="tutoring"||p.role==="director"||(room&&isClassroomTutor(p.store.data,p.identity,p.role,room.id))),
     requested = params.get("tab") || "summary",
     tab = tabs.includes(requested as StudentTab)
       ? (requested as StudentTab)

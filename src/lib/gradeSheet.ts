@@ -12,6 +12,7 @@ export const gradeMethods = {
 };
 export interface GradeColumn {
   dimension?: string;
+  partial_no?: number | null;
   id: string;
   term_id: string;
   classroom_id: string;
@@ -45,6 +46,7 @@ export interface GradeTotal {
 }
 export interface GradeSheetData {
   policy?: AcademicPolicy|null;
+  partialCount?: number;
   reinforcements?: Reinforcement[];
   canManage: boolean;
   canConfigure: boolean;

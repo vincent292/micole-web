@@ -885,6 +885,7 @@ export function Payments({
 }
 export function Community({
   page,
+  subjectScope,
   store,
   school,
   role,
@@ -894,7 +895,7 @@ export function Community({
   open,
   act,
   go,
-}: PageProps & { page: string }) {
+}: PageProps & { page: string; subjectScope?: string }) {
   const data = store.data,
     schoolId = school?.id,
     canWrite =
@@ -1328,7 +1329,8 @@ export function Community({
       (g) =>
         g.schoolId === schoolId &&
         visibleIds.includes(g.studentId) &&
-        (role !== "guardian" || g.studentId === student?.id),
+        (!["guardian","student"].includes(role) || g.studentId === student?.id) &&
+        (!subjectScope || g.classSubjectId === subjectScope),
     );
     return (
       <>

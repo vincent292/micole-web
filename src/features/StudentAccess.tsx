@@ -1,3 +1,4 @@
+import { StudentTrimester } from "./StudentTrimester";
 import { ownerPaymentAccess } from "../lib/support-access";
 import { useEffect, useState } from "react";
 import { BookOpen, CalendarDays, Megaphone, ShieldCheck } from "lucide-react";
@@ -125,7 +126,7 @@ export function StudentOverview({ store, student, school, go, identity }: PagePr
     .filter(e => e.schoolId === school?.id &&
       (!e.classroomId || e.classroomId === student?.classroomId) && e.date >= today())
     .sort((a,b) => a.date.localeCompare(b.date));
-  const tasks = data.dailyEntries.filter(e => e.studentId === student?.id && e.category === "tarea");
+  const tasks=data.assignments.filter(task=>task.schoolId===school?.id&&task.classroomId===student?.classroomId&&task.status!=="draft");
   const announcements = data.announcements.filter(a => a.schoolId === school?.id &&
     a.audience !== "staff" && (!a.classroomId || a.classroomId === student?.classroomId));
   return (
@@ -141,7 +142,7 @@ export function StudentOverview({ store, student, school, go, identity }: PagePr
       {allowed ? (
         <>
           <div className="stats-grid">
-            <StatCard label="Tareas del cuaderno" value={tasks.length} icon={BookOpen} tone="blue" />
+            <StatCard label="Tareas publicadas" value={tasks.length} icon={BookOpen} tone="blue" />
             <StatCard label="Próximas actividades" value={upcoming.length} icon={CalendarDays} tone="purple" />
             <StatCard label="Comunicados" value={announcements.length} icon={Megaphone} tone="mint" />
           </div>
@@ -161,9 +162,11 @@ export function StudentOverview({ store, student, school, go, identity }: PagePr
             {!upcoming.length && <Empty title="Sin actividades próximas"
               subtitle="Las nuevas publicaciones de tu docente aparecerán aquí." />}
           </section>
+          {liveMode && school && student && <StudentTrimester key={student.id} schoolId={school.id} studentId={student.id}/>}
           <div className="student-shortcuts">
-            <Button onClick={() => go("journal")}>Ver mis tareas</Button>
-            <Button variant="secondary" onClick={() => go("announcements")}>Leer comunicados</Button>
+            <Button onClick={() => go("subjects")}>Mis materias</Button>
+            <Button variant="secondary" onClick={() => go("timetables")}>Horario de clases</Button>
+            <Button variant="secondary" onClick={() => go("calendar?tab=announcements")}>Leer comunicados</Button>
           </div>
         </>
       ) : (

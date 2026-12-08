@@ -23,6 +23,7 @@ import {
   canManageAssignment,
 } from "../lib/learning";
 import { useSchoolWorkspace } from "../lib/useSchoolWorkspace";
+import { allowsDailyCare } from "../lib/kinder";
 import {
   annualSubjects,
   careKinds,
@@ -231,6 +232,18 @@ function Loading({ loading, error }: { loading: boolean; error: string }) {
   ) : null;
 }
 export function Care(p: PageProps) {
+  const rooms = new Set(p.store.data.classrooms.filter(room =>
+    room.schoolId === p.school?.id && allowsDailyCare(room, p.school) &&
+    (p.role !== "teacher" || room.teacherIds.some(id => p.identity.teacherIds.includes(id)))
+  ).map(room => room.id));
+  const students = p.students.filter(student => rooms.has(student.classroomId));
+  if (!rooms.size || (p.role === "guardian" && !students.some(s => s.id === p.student?.id))) {
+    return <Empty title="Cuidados diarios disponibles para guardería"/>;
+  }
+  return <DailyCare {...p} students={students}/>;
+}
+
+function DailyCare(p: PageProps) {
   const [day, setDay] = useState(today()),
     [child, setChild] = useState(p.student?.id || p.students[0]?.id || "");
   const [groupOpen, setGroupOpen] = useState(false);

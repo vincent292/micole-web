@@ -249,6 +249,7 @@ const score = async (assessment: string, value: unknown, extra: object = {}) =>
 
 describe("Cuidados, gestiones, notas e importación multiinstitución", () => {
   it("permite cuidados al docente asignado, familia solo lectura y niega terceros", async () => {
+    await q("update classrooms set level='Guardería' where id=$1", [room]);
     await saveCare(teacher);
     expect(
       (await as(mother, () => q("select * from care_records"))).rows,
@@ -623,6 +624,7 @@ describe("Inscripción e historial con requisitos configurables", () => {
     await expect(makeTerm()).rejects.toThrow(/gestión abierta/);
   });
   it("el RPC filtra por RLS y respeta los bloqueos de pago", async () => {
+    await q("update classrooms set level='Guardería' where id=$1", [room]);
     await saveCare(teacher);
     const value = (
       await as(mother, () =>

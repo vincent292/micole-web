@@ -37,10 +37,11 @@ export function Timetables(p: PageProps) {
     [delegate, setDelegate] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const family=p.role==="guardian"||p.role==="student";
   const ws = useAcademicPlanning<PlanningData>(
-      "timetable_workspace",
-      { p_school_id: p.school?.id, p_year_id: year || null },
-      p.school?.id,
+      family ? "family_timetable" : "timetable_workspace",
+      family ? { p_student:p.student?.id } : { p_school_id: p.school?.id, p_year_id: year || null },
+      !family || p.student ? p.school?.id : undefined,
     ),
     d = ws.data;
   const v =
@@ -48,6 +49,17 @@ export function Timetables(p: PageProps) {
     d?.versions.find((v) => v.status === "published") ||
     d?.versions[0];
   const currentYear = year || d?.years[0]?.id;
+  if (family) {
+    const classroom = p.store.data.classrooms.find(room => room.id === p.student?.classroomId);
+    const published = d?.versions.find(version => version.status === "published");
+    return <section>
+      <SectionTitle title="Horario semanal de clases" subtitle={classroom?.name}/>
+      {ws.error && <p role="alert" className="message error">{ws.error}</p>}
+      {ws.loading && !d ? <p role="status">Cargando horario…</p>
+        : d && published && classroom ? <FamilyWeek version={published} data={d} roomId={classroom.id}/>
+        : !ws.error && <Empty title="Aún no hay un horario publicado para este curso"/>}
+    </section>;
+  }
   const act = async (name: string, args: Record<string, unknown>) => {
     setBusy(true);
     setError("");
@@ -310,6 +322,30 @@ export function Timetables(p: PageProps) {
       <SchoolCalendar schoolId={p.school?.id} role={p.role} />
     </section>
   );
+}
+function FamilyWeek({ version, data, roomId }: { version: TimetableVersion; data: PlanningData; roomId: string }) {
+  const subjects = new Map(data.subjects.map(subject => [subject.id, subject.name]));
+  const teachers = new Map(data.teachers.map(teacher => [teacher.id, teacher.name]));
+  const lessons = version.lessons.filter(lesson => lesson.classroomId === roomId);
+  return <div className="family-week-schedule">
+    {[...version.config.days].sort((a, b) => a - b).map(day => {
+      const blocks = lessons.filter(lesson => lesson.day === day)
+        .map(lesson => ({ start: lesson.start, end: lesson.end,
+          title: subjects.get(lesson.classSubjectId) || "Materia", teacher: teachers.get(lesson.teacherId) }));
+      const entries = blocks.length ? [...blocks, ...version.config.breaks.map(block => ({
+        ...block, title: "Recreo", teacher: undefined,
+      }))].sort((a, b) => a.start - b.start) : [];
+      return <section className="panel family-week-day" key={day}>
+        <h3>{weekDays[day]}</h3>
+        {entries.length ? <ol>{entries.map((entry, index) =>
+          <li key={index}>
+            <small>{minuteLabel(entry.start)}–{minuteLabel(entry.end)}</small>
+            <strong>{entry.title}</strong>
+            {entry.teacher && <span>{entry.teacher}</span>}
+          </li>)}</ol> : <p className="muted">Sin clases</p>}
+      </section>;
+    })}
+  </div>;
 }
 function TimetableView({
   version: v,

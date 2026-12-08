@@ -9,9 +9,14 @@ import type {
 } from "./bolivia";
 import { schoolRoom } from "./bolivia";
 import type { SchoolWorkspace } from "./school";
+import type { AcademicCentralizerData } from "./academicCentralizer";
+import { subjectName } from "./learning";
+import { demoCards } from "./demo-seed";
 const key = "micole_demo_bolivia_v1";
 export const boliviaOperations = [
   "bolivia_workspace",
+  "academic_centralizer",
+  "academic_centralizer_preview",
   "save_bolivia_profile",
   "save_bolivia_document",
   "review_bolivia_document",
@@ -65,6 +70,25 @@ export async function demoBoliviaRpc(name: string, args: Record<string, any>) {
         y.id ===
         (args.p_year_id || args.p_profile?.year_id || args.p_document?.year_id),
     ) || [...life.years].sort((a, b) => b.year - a.year)[0];
+  if (name === "academic_centralizer" || name === "academic_centralizer_preview") {
+    if (!director || !year || year.id !== args.p_year_id) throw new Error("Selecciona una gestión de tu institución.");
+    const terms = life.terms.filter(t => t.yearId === year.id).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+    const term = args.p_term_id ? terms.find(t => t.id === args.p_term_id) : terms.filter(t => t.startsOn <= new Date().toISOString().slice(0, 10)).at(-1) || terms[0];
+    if (args.p_term_id && !term) throw new Error("Selecciona un trimestre de esta gestión.");
+    return {
+      year: year.year, termId: term?.id || null, passMark: 51, terms,
+      courses: data.classrooms.filter(r => r.schoolId === sid && r.academicYear === year.year).map(r => ({
+        id: r.id, name: r.name, subjects: data.classSubjects.filter(s => s.classroomId === r.id && s.active).map(s => ({ id:s.id, name:subjectName(data,s.id) })),
+      })),
+      roster: term ? life.enrollments.filter(e => e.yearId === year.id && e.startedOn <= term.endsOn && (e.endedOn || term.endsOn) >= term.startsOn)
+        .map(e => ({studentId:e.studentId,classroomId:e.classroomId,name:e.studentName})) : [],
+      cards: life.cards.filter(c => c.termId === term?.id && c.publishedAt && !c.revokedAt),
+      ...(name === "academic_centralizer_preview" ? {
+        previews: term?.status === "open" ? demoCards(data, life, term.id)
+          .map(({ studentId, classroomId, content }) => ({ studentId, classroomId, content })) : [],
+      } : {}),
+    } satisfies AcademicCentralizerData;
+  }
   if (name === "bolivia_workspace")
     return {
       canManage: director,

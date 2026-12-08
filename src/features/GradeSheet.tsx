@@ -7,6 +7,8 @@ import type { PageProps } from "./Pages";
 import { Gradebook as PeriodsAndCards } from "./SchoolLife";
 import { subjectOptions } from "../lib/learning";
 import { useGradeSheet } from "../lib/useGradeSheet";
+import { TrimesterCapture } from "./TrimesterCapture";
+import { liveMode } from "../lib/supabase";
 import { rpc } from "../lib/repository";
 import { today } from "../lib/billing";
 import {
@@ -26,6 +28,7 @@ export function Gradebook(p: PageProps) {
     [roomId, setRoomId] = useState(params.get("classroom")||""),
     [subjectId, setSubjectId] = useState(params.get("subject")||""),
     [termId, setTermId] = useState(""),
+    [partial, setPartial] = useState(""),
     [dialog, setDialog] = useState<"column" | "settings" | null>(null),
     [editing, setEditing] = useState<GradeColumn | null>(null),
     [kind, setKind] = useState("numeric"),
@@ -58,6 +61,9 @@ export function Gradebook(p: PageProps) {
     data = ws.data,
     term = data?.terms.find((t) => t.id === data.termId),
     closed = term?.status === "closed";
+  const partialCount = data?.partialCount ?? 3;
+  const sheet = data && partial ? { ...data, assessments: data.assessments.filter(column => partial === "general" ? !column.partial_no : column.partial_no === Number(partial)) } : data;
+  const canUseCapture = liveMode && !family && data?.policy?.scheme !== "qualitative";
   const write = async (name: string, args: Record<string, unknown>) => {
     setBusy(true);
     setError("");
@@ -96,8 +102,9 @@ export function Gradebook(p: PageProps) {
           variant={view === "cards" ? "primary" : "secondary"}
           onClick={() => setView("cards")}
         >
-          Periodos y libretas
+          Períodos y libretas
         </Button>
+        {canUseCapture && <Button variant={view === "final" ? "primary" : "secondary"} onClick={()=>setView("final")}>Carga final</Button>}
       </div>
       {view === "cards" ? (
         <PeriodsAndCards {...p} onOpenSheet={() => setView("sheet")} />
@@ -112,6 +119,7 @@ export function Gradebook(p: PageProps) {
                   setRoomId(e.target.value);
                   setSubjectId("");
                   setTermId("");
+                  setPartial("");
                 }}
               >
                 {rooms.map((r) => (
@@ -127,6 +135,7 @@ export function Gradebook(p: PageProps) {
                 onChange={(e) => {
                   setSubjectId(e.target.value);
                   setTermId("");
+                  setPartial("");
                 }}
               >
                 {!room?.subjectsEnabled && (
@@ -142,7 +151,7 @@ export function Gradebook(p: PageProps) {
             <Field label="Periodo" name="sheetTerm">
               <select
                 value={data?.termId || ""}
-                onChange={(e) => setTermId(e.target.value)}
+                onChange={(e) => { setTermId(e.target.value); setPartial(""); }}
               >
                 {!data?.terms.length && <option value="">Sin periodos</option>}
                 {data?.terms.map((t) => (
@@ -152,7 +161,14 @@ export function Gradebook(p: PageProps) {
                 ))}
               </select>
             </Field>
-            {data?.canManage && (
+            {view === "sheet" && data && <Field label="Parcial" name="sheetPartial">
+              <select id="sheetPartial" value={partial} onChange={(event)=>setPartial(event.target.value)}>
+                <option value="">Todos los parciales</option>
+                {Array.from({length:partialCount},(_,i)=><option key={i} value={i+1}>Parcial {i+1}</option>)}
+                <option value="general">Sin parcial</option>
+              </select>
+            </Field>}
+            {view === "sheet" && data?.canManage && (
               <Button
                 disabled={!term || closed || busy}
                 onClick={() => chooseColumn()}
@@ -160,7 +176,7 @@ export function Gradebook(p: PageProps) {
                 Añadir columna
               </Button>
             )}
-            {data?.canConfigure && (
+            {view === "sheet" && data?.canConfigure && (
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -172,7 +188,7 @@ export function Gradebook(p: PageProps) {
               </Button>
             )}
           </div>
-          {data&&room&&<AcademicPolicyButton room={room.id} data={data} refresh={ws.refresh}/>}
+          {view === "sheet" && data&&room&&<AcademicPolicyButton room={room.id} data={data} refresh={ws.refresh}/>}
           {(ws.error || error) && (
             <div role="alert" className="message error">
               {ws.error || error}
@@ -181,7 +197,11 @@ export function Gradebook(p: PageProps) {
               </Button>
             </div>
           )}
-          {ws.loading && !data ? (
+          {view === "final" && data ? (
+            room && term && subject && data.canManage && p.school && canUseCapture
+              ? <TrimesterCapture key={`${term.id}:${subject}`} schoolId={p.school.id} termId={term.id} subjectId={subject} locked={closed} official={data.policy?.scheme==="bolivia2026"} onChange={ws.refresh}/>
+              : <Empty title="Selecciona un trimestre y una materia asignada" />
+          ) : ws.loading && !data ? (
             <p role="status">Cargando planilla…</p>
           ) : !room ? (
             <Empty
@@ -191,14 +211,14 @@ export function Gradebook(p: PageProps) {
           ) : data && !term ? (
             <Empty
               title="Primero configura un periodo"
-              subtitle="Dirección puede crear parciales, bimestres o trimestres desde Periodos y libretas."
+              subtitle="Dirección puede crear los trimestres desde Períodos y libretas."
             />
           ) : (
             data && (
               <>
                 <div className="grade-sheet-summary">
                   <span>
-                    {data.roster.length} estudiantes · {data.assessments.length}{" "}
+                    {data.roster.length} estudiantes · {sheet?.assessments.length}{" "}
                     columnas
                   </span>
                   <span>
@@ -238,7 +258,7 @@ export function Gradebook(p: PageProps) {
                 </div>
                 <SheetTable
                   key={ws.key}
-                  data={data}
+                  data={sheet || data}
                   search={search}
                   closed={closed}
                   room={room?.id||""} subject={subject}
@@ -296,6 +316,7 @@ export function Gradebook(p: PageProps) {
                 max_score: kind === "qualitative" ? 100 : Number(f.get("max")),
                 weight: Number(f.get("weight")),
                 dimension: f.get("dimension") || undefined,
+                partial_no: f.get("partial") || null,
                 grading_type: kind,
                 qualitative_options:
                   kind === "qualitative"
@@ -346,6 +367,12 @@ export function Gradebook(p: PageProps) {
                   maxLength={160}
                   defaultValue={editing?.title}
                 />
+              </Field>
+              <Field label="Parcial de la actividad" name="assessmentPartial">
+                <select id="assessmentPartial" name="partial" defaultValue={editing ? editing.partial_no || "" : Number(partial) || 1}>
+                  <option value="">Sin parcial</option>
+                  {Array.from({length:partialCount},(_,i)=><option key={i} value={i+1}>Parcial {i+1}</option>)}
+                </select>
               </Field>
               {kind==='numeric'&&<Field label="Dimensión de evaluación" name="dimension"><select name="dimension" required={data.policy?.scheme==='bolivia2026'} defaultValue={editing?.dimension||''} disabled={!!editing?.dimension&&data.scores.some(s=>s.assessment_id===editing.id)}><option value="">Sin dimensión (flexible)</option>{Object.entries(dimensions).map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></Field>}
               <div className="form-grid">

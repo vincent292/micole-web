@@ -85,15 +85,34 @@ async function letterhead(school:School,title:string,reference:string){
  async function qr(source:string,label:string){const qrImage=await image(pdf,source);if(!qrImage)throw Error('No se pudo preparar la imagen QR. Reintenta la descarga.');ensure(205);fitLogo(page,qrImage,205,y-165,165);y-=182;paragraph(label,{size:10,strong:true});}
  async function save(){pages.forEach((p,i)=>{p.drawLine({start:{x:44,y:57},end:{x:551,y:57},color:rule,thickness:.7});p.drawText(safe(reference,font).slice(0,85),{x:44,y:41,size:7,font,color:muted});p.drawText(`${i+1} / ${pages.length}`,{x:518,y:41,size:8,font,color:muted});p.drawText(school.appearance?'PRUEBA INSTITUCIONAL · Tecnología MiCole':'Documento de la institución · Tecnología MiCole',{x:44,y:29,size:7,font,color:muted});});return pdf.save();}
  addPage();paragraph(title,{size:22,strong:true,color:readableInk(a?.primary||school.color)!=='#FFFFFF'?ink:primary,gap:15});
- return {pdf,font,bold,paragraph,row,table,qr,save};
+ return {pdf,font,bold,paragraph,row,table,qr,save,addPage};
 }
 export async function reportCardsPdf(school:School,cards:ReportCard[]){
  if(!cards.length||cards.some(c=>!c.publishedAt||c.revokedAt))throw Error('Selecciona libretas publicadas vigentes.');
  const first=cards[0];if(cards.some(c=>c.studentId!==first.studentId||c.classroomId!==first.classroomId||c.content.yearId!==first.content.yearId))throw Error('Las libretas deben pertenecer al mismo estudiante, aula y gestión.');
  const d=await letterhead(school,'Informe de calificaciones',cards.map(c=>c.id).join(' · '));
+ writeReportCards(d,cards);
+ return d.save();
+}
+
+function writeReportCards(d:Awaited<ReturnType<typeof letterhead>>,cards:ReportCard[]){
+ const first=cards[0];
  d.row('Estudiante',first.content.studentName);d.row('Curso y gestión',`${first.content.classroomName} · ${first.content.year}`);
- for(const card of cards){d.paragraph(card.content.termName,{size:15,strong:true});d.table(['Materia / área','Resultado','Observaciones'],card.content.subjects.map(s=>[s.subject,s.score!=null?`${s.score} / ${s.maxScore||card.content.scale||100}`:s.qualitative?.map(q=>`${q.title}: ${q.value||'Pendiente'}`).join('\n')||'Sin nota publicada',s.qualitative?.map(q=>q.comment).filter(Boolean).join('\n')||(s.missing?`${s.missing} evaluaciones pendientes`:'')]),[200,160,147]);d.paragraph(`Publicado: ${new Date(card.publishedAt).toLocaleDateString('es-BO',{timeZone:'America/La_Paz'})} · Revisión ${card.revision}`,{size:9,color:muted});}
- d.paragraph('Informe académico interno de la institución. No sustituye la Libreta Escolar Electrónica oficial del SIE.',{size:9,color:muted});d.paragraph('Dirección ____________________        Docente ____________________',{size:10});return d.save();
+ for(const card of cards){d.paragraph(card.content.termName,{size:15,strong:true});d.table(['Materia / área','Resultado','Observaciones'],card.content.subjects.map(s=>[s.subject,s.missing?'Pendiente':s.score!=null?`${s.score} / ${s.maxScore||card.content.scale||100}`:s.qualitative?.map(q=>`${q.title}: ${q.value||'Pendiente'}`).join('\n')||'Sin nota publicada',s.qualitative?.map(q=>q.comment).filter(Boolean).join('\n')||(s.missing?`${s.missing} evaluaciones pendientes`:'')]),[200,160,147]);d.paragraph(`Publicado: ${new Date(card.publishedAt).toLocaleDateString('es-BO',{timeZone:'America/La_Paz'})} · Revisión ${card.revision}`,{size:9,color:muted});}
+ d.paragraph('Informe académico interno de la institución. No sustituye la Libreta Escolar Electrónica oficial del SIE.',{size:9,color:muted});d.paragraph('Dirección ____________________        Docente ____________________',{size:10});
+}
+
+export async function reportClassCardsPdf(school:School,cards:ReportCard[]){
+ const first=cards[0];
+ if(!first||cards.some(c=>!c.publishedAt||c.revokedAt||c.classroomId!==first.classroomId||c.termId!==first.termId||c.content.yearId!==first.content.yearId)){
+  throw Error('Selecciona las libretas publicadas de un curso y trimestre.');
+ }
+ const d=await letterhead(school,'Boletines del curso',`${first.content.classroomName} · ${first.content.termName} · ${first.content.year}`);
+ for(const [index,card] of cards.entries()){
+  if(index>0)d.addPage();
+  writeReportCards(d,[card]);
+ }
+ return d.save();
 }
 export async function announcementPdf(school:School,notice:Announcement){
  if(notice.schoolId!==school.id||notice.revokedAt)throw Error('Este comunicado no está disponible.');

@@ -888,3 +888,79 @@ test('promoción anual revisa un lote antes de enviarlo y conserva el grado de d
  await page.route('**/rest/v1/rpc/promotion_workspace',r=>r.fulfill({json:data}));await page.route('**/rest/v1/rpc/apply_annual_promotion',r=>{const body=r.request().postDataJSON();calls.push({name:'apply_annual_promotion',body});data.students=[];return r.fulfill({json:1});});
  await page.goto('/app/promotion');await expect(page.getByText('Matemáticas: 80 · DO',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Seleccionar casos listos',exact:true}).click();await page.getByRole('button',{name:'Revisar 1 reinscripciones',exact:true}).click();const dialog=page.getByRole('dialog');expect(calls.filter(c=>c.name==='apply_annual_promotion')).toHaveLength(0);await dialog.getByRole('checkbox').check();await dialog.getByRole('button',{name:'Confirmar lote',exact:true}).click();await expect(dialog).toHaveCount(0);const payload=calls.find(c=>c.name==='apply_annual_promotion')?.body;expect(payload.p_items).toEqual([{studentId,fingerprint:'reviewed-snapshot',targetClassroomId:targetRoom}]);await expect(page.getByText('Reinscripciones confirmadas con historial conservado.',{exact:true})).toBeVisible();
 });
+
+test("carga final permite habilitar una materia, guardar un lote y revisar el envío", async ({ page }) => {
+  const { state } = await sheetFixture(page, "director");
+  const subject = id(990);
+  Object.assign(state.rooms[0], { subjects_enabled: true });
+  state.subjects.push({ id: id(991), school_id: schoolId, name: "Matemáticas" });
+  state.classSubjects.push({ id: subject, school_id: schoolId, classroom_id: roomId, subject_id: id(991), active: true });
+  state.subjectTeachers.push({ id: id(992), school_id: schoolId, class_subject_id: subject, teacher_id: teacherId });
+  const weights = [10, 45, 40, 5];
+  const rows = [
+    { id: studentId, name: "Lucía Prueba", source: "student", self: 4, saberSuggestion: { score: 36, graded: 2, total: 2 } },
+    { id: otherStudentId, name: "Mateo Prueba", source: null, self: null, saberSuggestion: { score: 35, graded: 1, total: 2 } },
+  ].map(row => ({ ...row, weights, ser: null, saber: null, hacer: null, hacerSuggestion: null, draft: null as any, revision: null, submittedAt: null as string | null }));
+  let enabled = false;
+  const submissions: Record<string, unknown>[] = [];
+  await page.route("**/rest/v1/rpc/trimester_teacher_marks", route => route.fulfill({ json: {
+    canConfigure: true, enabled, count: 3, opensAt: "2026-12-01T04:00:00Z", closesAt: "2026-12-31T04:00:00Z", open: enabled,
+    weights, institutionWeights: weights, rows: enabled ? rows : [],
+  } }));
+  await page.route("**/rest/v1/rpc/set_trimester_capture_subject", route => {
+    enabled = route.request().postDataJSON().p_enabled;
+    return route.fulfill({ json: null });
+  });
+  await page.route("**/rest/v1/rpc/save_trimester_capture_batch", route => {
+    const body = route.request().postDataJSON();
+    submissions.push(body);
+    for (const item of body.p_rows) {
+      const match = rows.find(row => row.id === item.student_id)!;
+      const fields = { ser: item.ser, saber: item.saber, hacer: item.hacer, self: match.self ?? item.self_mark };
+      if (body.p_submit) Object.assign(match, fields, { submittedAt: new Date().toISOString(), revision: 1 });
+      else match.draft = { ...fields, revision: 1 };
+    }
+    return route.fulfill({ json: null });
+  });
+  let correction: unknown;
+  await page.route("**/rest/v1/rpc/correct_trimester_marks", route => {
+    const body = route.request().postDataJSON();
+    correction = body;
+    rows[0].ser = body.p_ser;
+    return route.fulfill({ json: null });
+  });
+  await page.goto("/app/gradebook");
+  await page.getByRole("button", { name: "Carga final", exact: true }).click();
+  await expect(page.getByText(/Esta materia trabaja con la planilla habitual/)).toBeVisible();
+  await page.getByRole("button", { name: "Habilitar esta materia", exact: true }).click();
+  await page.getByRole("button", { name: "Importar sugerencias completas" }).click();
+  await expect(page.getByLabel("Saber de Lucía Prueba", { exact: true })).toHaveValue("36");
+  await expect(page.getByLabel("Saber de Mateo Prueba", { exact: true })).toHaveValue("");
+  await page.getByRole("button", { name: "Usar estimación 35 (1/2)" }).click();
+  for (const name of ["Lucía Prueba", "Mateo Prueba"]) {
+    await page.getByLabel(`Ser de ${name}`, { exact: true }).fill("8");
+    await page.getByLabel(`Hacer de ${name}`, { exact: true }).fill("30");
+  }
+  await page.getByLabel("Autoevaluación de Mateo Prueba", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Guardar borradores" }).click();
+  await expect(page.getByText("Borrador", { exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: "Seleccionar filas completas" }).click();
+  await page.getByRole("button", { name: "Revisar envío (2)" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Lucía Prueba · 78.00 / 100")).toBeVisible();
+  await dialog.getByRole("button", { name: "Enviar notas definitivas" }).click();
+  await expect(page.getByText("Enviada", { exact: true })).toHaveCount(2);
+  expect(submissions.map(entry => entry.p_submit)).toEqual([false, true]);
+  expect(submissions[1].p_rows).toMatchObject([
+    { student_id: studentId, expected_self: 4, self_mark: null, draft_revision: 1 },
+    { student_id: otherStudentId, expected_self: null, self_mark: 5, draft_revision: 1 },
+  ]);
+  await page.getByRole("row", { name: /Lucía Prueba/ }).getByRole("button", { name: "Corregir" }).click();
+  const edit = page.getByRole("dialog", { name: "Corregir nota enviada" });
+  await edit.getByLabel("Ser / 10", { exact: true }).fill("9");
+  await expect(edit.getByLabel("Autoevaluación / 5", { exact: true })).toHaveAttribute("readonly", "");
+  await edit.getByLabel("Motivo de la corrección").fill("Transcripción revisada");
+  await edit.getByRole("button", { name: "Registrar corrección" }).click();
+  await expect(page.getByText("Corrección registrada en el historial.")).toBeVisible();
+  expect(correction).toMatchObject({ p_student: studentId, p_revision: 1, p_ser: 9, p_self: 4, p_reason: "Transcripción revisada" });
+});

@@ -44,6 +44,8 @@ try{
   if(!(await db.query("select 1 from pg_extension where extname='pg_cron'")).rowCount)await db.query('create extension pg_cron with schema pg_catalog');
   await db.query('select cron.schedule($1,$2,$3)',['micole-push-dispatch','* * * * *','select aulanexo_private.dispatch_push_worker();']);
   await db.query('select cron.schedule($1,$2,$3)',['micole-push-reminders','0 12 * * *','select aulanexo_private.send_birthday_reminders(); select aulanexo_private.send_payment_reminders();']);
+  if ((await db.query("select to_regprocedure('aulanexo_private.send_assignment_due_reminders()') is not null as ready")).rows[0].ready)
+   await db.query('select cron.schedule($1,$2,$3)',['micole-assignment-reminders','0 12 * * *','select aulanexo_private.send_assignment_due_reminders();']);
   await db.query('select cron.schedule($1,$2,$3)',['micole-push-cleanup','25 4 * * *','select aulanexo_private.prune_push_history();']);
   await db.query('commit');
   const response=await fetch(`${projectUrl}/functions/v1/push-dispatch`,{method:'POST',headers:{'Content-Type':'application/json','x-micole-worker-key':workerKey},body:JSON.stringify({health:true}),signal:AbortSignal.timeout(100000)});const report=await response.json();

@@ -6,3 +6,4 @@
 
 .bolivia-school>.planning-filters .field{max-width:280px}.bolivia-panel .planning-filters{margin-top:18px}.bolivia-panel details{font-size:13px;color:#5b6f84}
 @media(max-width:600px){.institution-dashboard .academic-date-filters .field{flex:1 1 100%;min-width:0}.institution-dashboard .academic-date-filters .btn{width:100%}}
+.centralizer-row-actions{display:flex;gap:6px;align-items:center}.trimester-grade-reports{border-top:1px solid #e3eaf6;margin-top:20px;padding-top:12px}.trimester-grade-reports details{padding:10px 0;border-top:1px solid #e3eaf6}.trimester-grade-reports summary{cursor:pointer;font-weight:600;color:#243752}

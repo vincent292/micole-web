@@ -8,7 +8,7 @@ import {
 import type { AppData, Identity, Role, School, Student } from "../lib/types";
 import { today } from "../lib/billing";
 import { dateLabel } from "../lib/format";
-import { isKinderClassroom, isKinderWorkspace } from "../lib/kinder";
+import { allowsDailyCare, isKinderClassroom, isKinderWorkspace } from "../lib/kinder";
 import "../styles/workspaces.css";
 export function RoleHome({
   data,
@@ -37,10 +37,12 @@ export function RoleHome({
   const existingActions = dayActions(data, school?.id, role, students, student).filter(
     (a) => academic || a.key !== "calendar",
   );
-  const actions = kinderMode && (!family || academic)
+  const rooms = schoolRooms(data, school?.id, role, identity);
+  const care = (family ? data.classrooms.filter(room=>room.id===student?.classroomId) : rooms)
+    .some(room=>allowsDailyCare(room,school));
+  const actions = care && (!family || academic)
     ? [{ key: "care", title: family ? "Así fue su día" : "Cuidados del aula", detail: family ? "Alimentación, descanso y observaciones de tu hijo." : "Registra un cuidado para el grupo y ajusta cada niño.", page: "care", priority: true }, ...existingActions]
     : existingActions;
-  const rooms = schoolRooms(data, school?.id, role, identity);
   const events = academic
     ? data.events
         .filter(
@@ -61,6 +63,13 @@ export function RoleHome({
         title={kinderMode ? family ? "Hoy en su kínder" : "Tu jornada en el kínder" : "Pendientes y accesos"}
         subtitle={`Hola, ${name.split(" ")[0]}. ${family ? `Acompaña a ${student?.firstName || "tu familia"} desde un solo lugar.` : "Revisa lo pendiente y continúa el trabajo de tus aulas."}`}
       />
+      {family && student && <div className="focus-actions">
+        <Button onClick={()=>go("requests")}>Permisos y recogidas</Button>
+        {academic&&<>
+          <Button variant="secondary" onClick={()=>go("assignments")}>Tareas y entregas</Button>
+          <Button variant="secondary" onClick={()=>go("timetables")}>Horario de clases</Button>
+        </>}
+      </div>}
       {family && !academic && (
         <section className="focus-notice">
           <b>

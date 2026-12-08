@@ -30,6 +30,7 @@ export function readDemoData(): AppData {
 }
 interface Extras {
  careBatchRequests?: Record<string, { actor: string; payload: string; saved: number }>;
+ assignmentProgress?: Record<string, { assignmentId: string; completedAt: string | null; reviewedAt: string | null }[]>;
  gradeSettings?:Record<string,{maxCorrections:number;labels:string[]}>;
  gradeRules?:Record<string,string>;
   workspace: SchoolWorkspace;
@@ -313,16 +314,17 @@ export async function demoRpc<T>(name: string, parameters: object): Promise<T> {
       result = clone;
       break;
     }
-    case "configure_class_subject": {
+    case "configure_class_subject":
+    case "configure_class_subject_details": {
       requireStaff(true);
       const room = data.classrooms.find((r) => r.id === p.p_classroom_id);
       if (!room) throw new Error("Selecciona un aula.");
-      const name = required(p.p_name);
+      const subjectName = required(p.p_name);
       let subject = data.subjects.find(
-        (s) => s.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+        (s) => s.schoolId === room.schoolId && s.name.toLocaleLowerCase() === subjectName.toLocaleLowerCase(),
       );
       if (!subject) {
-        subject = { id: id(), schoolId: room.schoolId, name };
+        subject = { id: id(), schoolId: room.schoolId, name: subjectName };
         data.subjects.push(subject);
       }
       const cs = data.classSubjects.find(
@@ -335,6 +337,11 @@ export async function demoRpc<T>(name: string, parameters: object): Promise<T> {
         active: true,
       };
       cs.active = !!p.p_active;
+      if (name === "configure_class_subject_details") {
+        if ("area" in p.p_details) subject.academicArea = p.p_details.area || undefined;
+        if ("modality" in p.p_details) cs.modality = p.p_details.modality || undefined;
+        if ("specialty" in p.p_details) cs.specialty = p.p_details.specialty || undefined;
+      }
       upsert(data.classSubjects, cs);
       room.subjectsEnabled = true;
       data.subjectTeachers = data.subjectTeachers.filter(
@@ -384,6 +391,29 @@ export async function demoRpc<T>(name: string, parameters: object): Promise<T> {
       }
       break;
     }
+    case "assignment_progress_workspace":
+    case "set_assignment_progress": {
+      const role=demoRole();
+      const child=findStudent(p.p_student);
+      if (role==="student" ? child.id!=="a1" : role!=="guardian" || !["a1","a7"].includes(child.id)) {
+        throw new Error("Selecciona un estudiante de tu cuenta de demostración.");
+      }
+      const tasks=data.assignments.filter(task=>task.schoolId===child.schoolId&&task.classroomId===child.classroomId&&task.status!=="draft");
+      const items=(extra.assignmentProgress?.[child.id]||[]).filter(item=>tasks.some(task=>task.id===item.assignmentId));
+      mutation=name==="set_assignment_progress";
+      if (mutation) {
+        const task=tasks.find(task=>task.id===p.p_assignment);
+        if (!task || (role==="student"&&task.requiresSubmission!==false)) throw new Error("La tarea no admite esta marca.");
+        const mark=items.find(item=>item.assignmentId===task.id)||{assignmentId:task.id,completedAt:null,reviewedAt:null};
+        const field=role==="student"?"completedAt":"reviewedAt";
+        mark[field]=p.p_done ? mark[field]||stamp() : null;
+        extra.assignmentProgress ||= {};
+        extra.assignmentProgress[child.id]=[...items.filter(item=>item.assignmentId!==task.id),mark];
+      }
+      result={items:(extra.assignmentProgress?.[child.id]||[]).filter(item=>tasks.some(task=>task.id===item.assignmentId))
+        .map(item=>role==="student"?{...item,reviewedAt:null}:item)};
+      break;
+    }
     case "save_assignment_submission": {
       if (demoRole() !== "student")
         throw new Error(
@@ -392,6 +422,7 @@ export async function demoRpc<T>(name: string, parameters: object): Promise<T> {
       const task = data.assignments.find((a) => a.id === p.p_assignment_id);
       if (
         !task ||
+        task.requiresSubmission === false ||
         task.classroomId !== findStudent("a1").classroomId ||
         task.status !== "published"
       )

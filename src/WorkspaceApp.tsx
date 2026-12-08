@@ -29,7 +29,9 @@ import {AnnualPromotion} from './features/AcademicPlanning';
 import { Interviews } from "./features/Tutoring";
 import {clearDrafts} from "./lib/sessionDraft";
 import { ownerPaymentAccess } from "./lib/support-access";
-import { isKinderWorkspace, kinderNavigation, kinderPageLabel } from "./lib/kinder";
+import { allowsDailyCare, isKinderWorkspace, kinderNavigation, kinderPageLabel } from "./lib/kinder";
+import { SchoolAgenda } from "./features/SchoolAgenda";
+import { FamilySubjects } from "./features/SubjectCenter";
 import { DirectorAssistant } from "./features/DirectorAssistant";
 import {SchoolSidebarIdentity} from './components/SchoolSidebarIdentity';
 import {ClipboardList} from 'lucide-react';
@@ -115,6 +117,7 @@ import { Subjects, Assignments } from "./features/Academics";
 import {Care,Years,Onboarding} from "./features/SchoolLife";
 import {Gradebook} from "./features/GradeSheet";
 import "./styles/kinder-navigation.css";
+import "./styles/family-academics.css";
 const roleNames: Record<Role, string> = {
   scheduler: "Secretaría",
   superadmin: "Superadministración",
@@ -546,29 +549,44 @@ function Workspace({
   const requestedPage = location.pathname.split("/")[2] || "overview";
   const page = role === "scheduler" && !identity.secretarySchoolIds?.includes(school?.id || '') ? "timetables" : requestedPage === "imports" ? "admissionForms" : requestedPage;
   const waitingForWhatsApp = page === 'whatsapp' && whatsappAccessLoading;
+  const familyRole = role === "guardian" || role === "student";
+  const careAvailable = store.data.classrooms.some(room => room.schoolId === school?.id &&
+    allowsDailyCare(room, school) && (!familyRole || room.id === student?.classroomId) &&
+    (role !== "teacher" || room.teacherIds.some(id => identity.teacherIds.includes(id))));
+  const schoolAgenda = !!school && ["director","teacher","guardian","student"].includes(role) &&
+    (familyRole ? !careAvailable : !isKinderWorkspace(school)) && !locked && !needsProfile && !startupLocked;
+  const agendaPages = ["calendar","journal","announcements","messages","interviews"];
   const navItems = nav.filter(
     (n) =>
       (n.roles.includes(role) || isAcademicAdministrator(role,identity,school?.id) && ['overview','classrooms','teachers','students','subjects','enrollment','admissionForms','calendarImport','schoolCalendar','settings'].includes(n.key) || canCollectPayments(role,identity,school?.id) && n.key === 'cash') &&
-      (n.key !== 'care' || isKinderWorkspace(school)) &&
+      (n.key !== "care" || careAvailable) &&
+      (!familyRole || n.key !== "years") &&
       (n.key !== 'whatsapp' || whatsappEnabled) &&
       (!['identityStudio','credentials'].includes(n.key)||!!school?.appearance) &&
       (!["bolivia","centralizers"].includes(n.key) || store.data.classrooms.some(r => r.schoolId === school?.id && schoolRoom(r,school))) &&
       (!startupLocked||startupAllowed.includes(n.key))&&
       (n.key !== "support" || identity.canSupport) &&
-      (!locked || ["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews"].includes(n.key)) &&
-      (!needsProfile || ["overview", "payments", "cash", "invoices", "family", "schoolCalendar", "studentAttendance", "studentRecord", "interviews"].includes(n.key)),
+      (!locked || ["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews", "requests"].includes(n.key)) &&
+      (!needsProfile || ["overview", "payments", "cash", "invoices", "family", "schoolCalendar", "studentAttendance", "studentRecord", "interviews", "requests"].includes(n.key)),
   );
   const kinderMode = !isPlatform && ["director", "teacher", "guardian"].includes(role) && isKinderWorkspace(school);
-  const visibleNav = organizeNavigation(navItems.filter(n => !(liveMode && ['director','teacher','scheduler'].includes(role) && ['subjects','assignments','gradebook','grades','journal','care'].includes(n.key)) && n.key !== "calendarImport" && (!n.hidden || role === "guardian" && n.key === "studentRecord")), role);
+  const visibleNav = organizeNavigation(navItems.filter(n =>
+    !(liveMode && ["director","teacher","scheduler"].includes(role) && ["subjects","assignments","gradebook","grades","journal"].includes(n.key)) &&
+    (!schoolAgenda || n.key === "calendar" || !agendaPages.includes(n.key)) &&
+    (!familyRole || !["grades","materials"].includes(n.key)) &&
+    n.key !== "calendarImport" && (!n.hidden || role === "guardian" && n.key === "studentRecord")
+  ).map(n => schoolAgenda && n.key === "calendar" ? {...n,label:"Cuaderno digital y agenda"} : n), role);
   const kinderNav = kinderNavigation(visibleNav, role);
   const validPage = startupLocked ? (startupAllowed.includes(page)?page:role==="director"?"credit":startupAllowed[0]) : studentLocked ? (["overview","settings"].includes(page)?page:"overview") : locked
-    ? (["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews"].includes(page) ? page : "payments")
-    : needsProfile && !["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews"].includes(page)
+    ? (["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews", "requests"].includes(page) ? page : "payments")
+    : needsProfile && !["overview", "payments", "cash", "invoices", "schoolCalendar", "studentAttendance", "studentRecord", "interviews", "requests"].includes(page)
       ? "family"
       : navItems.some((n) => n.key === page)
         ? page
         : "overview";
-  const currentPageLabel = validPage === "studentAttendance" && role === "guardian" ? "Asistencia de mi hijo/a" : kinderMode
+  const showSchoolAgenda = schoolAgenda && agendaPages.includes(validPage);
+  const activeNavPage = showSchoolAgenda ? "calendar" : familyRole && ["materials","grades"].includes(validPage) ? "subjects" : validPage;
+  const currentPageLabel = showSchoolAgenda ? "Cuaderno digital y agenda" : validPage === "studentAttendance" && role === "guardian" ? "Asistencia de mi hijo/a" : kinderMode
     ? kinderPageLabel(validPage, role, nav.find(n => n.key === validPage)?.label || "MiCole")
     : nav.find(n => n.key === validPage)?.label;
   const announcements = store.data.announcements.filter(
@@ -609,8 +627,8 @@ function Workspace({
   };
   const renderNavItem = (n: typeof nav[number]) => <button
     key={n.key}
-    aria-current={validPage === n.key ? "page" : undefined}
-    className={`nav-link ${validPage === n.key ? "active" : ""}`}
+    aria-current={activeNavPage === n.key ? "page" : undefined}
+    className={`nav-link ${activeNavPage === n.key ? "active" : ""}`}
     onClick={() => go(n.key)}
   >
     <n.icon size={18} strokeWidth={1.8} />
@@ -623,7 +641,7 @@ function Workspace({
       const charge = store.data.charges.find(c => c.id === item?.id);
       if (charge) { go(`cash?student=${charge.studentId}&charge=${charge.id}`); return; }
     }
-    setModal({ type, id: item?.id });
+    setModal({ type: type === "subjectMaterials" ? "materials" : type, id: item?.id });
   };
   const act = async (task: () => Promise<unknown>, message: string) => {
     setNoticeError("");
@@ -796,7 +814,7 @@ function Workspace({
           {kinderMode ? <>
             <div className="sidebar-label">TU JORNADA</div>
             {kinderNav.primary.map(renderNavItem)}
-            {kinderNav.secondary.length > 0 && <details className="kinder-more-options" open={kinderNav.secondary.some(item => item.key === validPage) || undefined}>
+            {kinderNav.secondary.length > 0 && <details className="kinder-more-options" open={kinderNav.secondary.some(item => item.key === activeNavPage) || undefined}>
               <summary>Más opciones <ChevronDown size={16} /></summary>
               {navigationGroups(role).map(group => kinderNav.secondary.some(item => item.group === group) && <div key={group}><div className="sidebar-label">{group}</div>{kinderNav.secondary.filter(item => item.group === group).map(renderNavItem)}</div>)}
             </details>}
@@ -1049,7 +1067,7 @@ function Workspace({
         <main id="workspace-main" tabIndex={-1} data-page={validPage} aria-labelledby="workspace-page-title" className={`main-content ${["timetables","promotion","bolivia","centralizers","schoolCalendar"].includes(validPage) ? "planning-page" : validPage === "studentAttendance" ? "attendance-page" : validPage === "gradebook" ? "gradebook-page" : validPage === "classrooms" && location.search.includes("classroom=") ? "classroom-page" : ""}`}>
           {ownsPageHeading && <h1 id="workspace-page-title" className="visually-hidden">{currentPageLabel}</h1>}
           {startupLocked&&validPage!=="credit"&&<div className="platform-startup-notice" role="status"><b>Crédito inicial pendiente de confirmación</b><p>Dirección debe completar el adelanto de Bs 500 para habilitar la institución. El importe se utilizará para cubrir licencias mensuales.</p></div>}
-          {publicDemo && <details className="demo-tour"><summary>Qué puedes probar como {roleNames[role]}</summary><p>{role==="director"?"Crea aulas, inscribe un estudiante con su plan, registra un cobro y consulta los reportes. También puedes probar avisos con confirmación, formularios de inscripción, importación de calendarios, facturas e historial de consultas.":role==="teacher"?"Explora tus aulas, publica una tarea, revisa una entrega y registra los cuidados del día. Publica un aviso obligatorio y cambia a Familia para aceptarlo; al volver podrás ver el reporte de confirmaciones.":role==="guardian"?"Consulta a Sofía y Diego, sus tareas, agenda, cuidados y libretas. Prueba un permiso o un pago simulado; la información académica es de lectura.":"Consulta las tareas de Sofía, escribe una respuesta y entrégala. Luego cambia a Docente para revisar tu entrega."}</p><div className="demo-tour-links">{(role==="director"?[["students","Estudiantes"],["cash","Caja y cobros"],["announcements","Avisos y confirmaciones"],["sites","Sedes"],["admissionForms","Ficha de inscripción"],["calendarImport","Calendario anual"],["invoices","Facturas"],["viewHistory","Historial de consultas"],["reports","Reportes"]]:role==="teacher"?[["assignments","Tareas y entregas"],["announcements","Avisos y confirmaciones"],["care","Cuidados diarios"],["gradebook","Evaluación"],["viewHistory","Historial de consultas"]]:role==="guardian"?[["family","Mis hijos"],["calendar","Agenda"],["gradebook","Libretas"],["cash","Pagos"]]:[["assignments","Entregar una tarea"],["calendar","Agenda"]]).map(([key,label])=><button key={key} onClick={()=>go(key)}>{label}</button>)}</div></details>}
+          {publicDemo && <details className="demo-tour"><summary>Qué puedes probar como {roleNames[role]}</summary><p>{role==="director"?"Crea aulas, inscribe un estudiante con su plan, registra un cobro y consulta los reportes. También puedes probar avisos con confirmación, formularios de inscripción, importación de calendarios, facturas e historial de consultas.":role==="teacher"?"Explora tus aulas, publica una tarea y revisa las entregas. Publica un aviso obligatorio y cambia a Familia para aceptarlo; al volver podrás ver el reporte de confirmaciones.":role==="guardian"?"Consulta las tareas, la agenda y las libretas. Prueba la revisión de una tarea, un permiso o un pago simulado.":"Consulta las tareas de Sofía, escribe una respuesta y entrégala. Luego cambia a Docente para revisar tu entrega."}</p><div className="demo-tour-links">{(role==="director"?[["students","Estudiantes"],["cash","Caja y cobros"],["announcements","Avisos y confirmaciones"],["sites","Sedes"],["admissionForms","Ficha de inscripción"],["calendarImport","Calendario anual"],["invoices","Facturas"],["viewHistory","Historial de consultas"],["reports","Reportes"]]:role==="teacher"?[["assignments","Tareas y entregas"],["announcements","Avisos y confirmaciones"],["care","Cuidados diarios"],["gradebook","Evaluación"],["viewHistory","Historial de consultas"]]:role==="guardian"?[["family","Mis hijos"],["calendar","Agenda"],["gradebook","Libretas"],["cash","Pagos"]]:[["assignments","Tareas y entregas"],["calendar","Agenda"]]).filter(([key])=>key!=="care"||careAvailable).map(([key,label])=><button key={key} onClick={()=>go(key)}>{label}</button>)}</div></details>}
           {resetOpen && <section className="panel" role="alert"><h2>¿Restablecer los datos de la demo?</h2><p>Se borrarán tus cambios locales y volverán los ejemplos iniciales. Los datos de la plataforma real no se modifican.</p><div className="demo-reset-actions"><Button onClick={()=>{store.reset();setResetOpen(false);setModal(null);go("overview");setToast("Demo restablecida. Puedes empezar de nuevo.");}}>Sí, restablecer</Button><Button variant="secondary" onClick={()=>setResetOpen(false)}>Conservar mis pruebas</Button></div></section>}
           <div className="view-top">
             <div>
@@ -1181,7 +1199,8 @@ function Workspace({
               {["payments", "platform"].includes(validPage) && (
                 <Payments {...props} platform={validPage === "platform"} />
               )}
-              {[
+              {showSchoolAgenda && <SchoolAgenda {...props} initialTab={validPage === "journal" ? "reports" : validPage}/>}
+              {!showSchoolAgenda && [
                 "journal",
                 "calendar",
                 "announcements",
@@ -1210,13 +1229,15 @@ function Workspace({
               {validPage === "schoolCalendar" && <SchoolCalendar key={school?.id} schoolId={school?.id} role={role} expandedByDefault/>}
               {validPage === "timetables" && <Timetables key={`${school?.id}:${role}`} {...props}/>}
               {validPage === "promotion" && <AnnualPromotion key={school?.id} {...props}/>}
-              {validPage === "interviews" && <Interviews key={`${school?.id}:${student?.id}:${role}`} {...props}/>}
+              {validPage === "interviews" && !showSchoolAgenda && <Interviews key={`${school?.id}:${student?.id}:${role}`} {...props}/>}
               {validPage === "studentAttendance" && <StudentAttendance key={`${school?.id}-${student?.id}-${role}`} {...props} showTitle={false} />}
-              {validPage === "subjects" && <Subjects key={`${school?.id}-${student?.id}`} {...props} />}
+              {validPage === "subjects" && (familyRole ? <FamilySubjects key={`${school?.id}-${student?.id}`} {...props}/> : <Subjects key={`${school?.id}-${student?.id}`} {...props} />)}
               {validPage === "assignments" && <Assignments key={`${school?.id}-${student?.id}`} {...props} />}
               {validPage === "cash" && <Collections key={`${school?.id}-${student?.id}`} {...props} />}
               {validPage === "invoices" && <Invoices key={`${school?.id}-${student?.id}`} {...props} />}
-              {validPage === "materials" && (role === "student" ? <Community page="materials" {...props} /> : <LearningRequests key={`${school?.id}-${student?.id}-materials`} page="materials" {...props} />)}
+              {validPage === "materials" && (familyRole
+                ? <FamilySubjects key={`${school?.id}:${student?.id}`} {...props} initialCourseMaterials/>
+                : <LearningRequests key={`${school?.id}-${student?.id}-materials`} page="materials" {...props} />)}
               {validPage === "activities" && <LearningRequests key={`${school?.id}-${student?.id}-activities`} page="activities" {...props} />}
               {validPage === "family" && <Family {...props} />}
               {validPage === "settings" &&

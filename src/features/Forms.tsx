@@ -15,6 +15,7 @@ import type { FormEvent } from "react";
 import { Copy, Link, LockKeyhole, ReceiptText } from "lucide-react";
 import { CareFields, readCareProfile } from "../components/CareFields";
 import { Button, Field, Modal, FormSection } from "../components/UI";
+import { AgendaPeriodFields } from "./AgendaPeriodFields";
 import { bolivianCities, monthCount } from "../lib/operations";
 import { shiftMonth } from "../components/MonthCalendar";
 import { buildSchedule, today, LICENSE_FEE } from "../lib/billing";
@@ -320,6 +321,7 @@ export function WorkspaceModal({
       (role !== "teacher" ||
         c.teacherIds.some((t) => identity.teacherIds.includes(t))),
   );
+  const admissionRoom = rooms.find((room) => room.id === admissionRoomId);
   const teachers = data.teachers.filter((t) => t.schoolId === school?.id);
   const target = editStudent || student;
   const studentSelect = (defaultId?: string) => (
@@ -519,6 +521,8 @@ export function WorkspaceModal({
           urgent:f.urgent==='on'&&['health','pickup'].includes(noticeCategory),
           targetStudentIds:noticeRoom&&noticeAudience!=='staff'?noticeTargets:[],
           targeted:!!noticeTargets.length,
+          termId:val("periodTerm")||undefined,
+          partialNo:val("periodPartial")?num("periodPartial"):undefined,
           createdBy:identity.id,
           createdAt,
         });
@@ -735,7 +739,7 @@ export function WorkspaceModal({
     );
   return (
     <Modal
-      title={titles[type] || "Guardar registro"}
+      title={type === "student" ? (id ? "Editar estudiante" : "Registrar estudiante") : titles[type] || "Guardar registro"}
       subtitle={
         type === "student"
           ? "Vincula a la familia y define el plan de pagos del estudiante."
@@ -748,6 +752,7 @@ export function WorkspaceModal({
       error={error|| (needsTariffs?tariffs.error:"")}
       busy={submitting || store.busy}
       submitDisabled={needsTariffs&&!tariffs.ready}
+      submitFromStep={type === "announcement" ? 2 : undefined}
       submitLabel={
         type.includes("Invite") || type === "invite"
           ? "Crear enlace"
@@ -793,6 +798,7 @@ export function WorkspaceModal({
       {type === "student" && (
         <>
           <FormSection title="Estudiante">
+          <h4>Datos personales</h4>
           <div className="form-grid">
             <Field
               label="Nombres"
@@ -814,6 +820,15 @@ export function WorkspaceModal({
               max={today()}
               defaultValue={editStudent?.birthDate}
             />
+            <Field
+              label="Número de CI del niño"
+              name="identityNumber"
+              required={admissionSettings?.childCiRequired!==false}
+              defaultValue={editStudent?.identityNumber}
+            />
+          </div>
+          <h4>Datos académicos</h4>
+          <div className="form-grid">
             <Field label="Aula" name="classroomId" required>
               <select
                 name="classroomId"
@@ -830,20 +845,18 @@ export function WorkspaceModal({
                 ))}
               </select>
             </Field>
-          </div>
-          <div className="form-grid">
             <Field
               label="RUDE (opcional)"
               name="rude"
               defaultValue={editStudent?.rude}
             />
-            <Field
-              label="Número de CI del niño"
-              name="identityNumber"
-              required={admissionSettings?.childCiRequired!==false}
-              defaultValue={editStudent?.identityNumber}
-            />
           </div>
+          {admissionRoom && <dl className="bolivia-facts">
+            <div><dt>Nivel educativo</dt><dd>{admissionRoom.level || "Sin definir"}</dd></div>
+            <div><dt>Paralelo</dt><dd>{admissionRoom.parallelName || admissionRoom.name}</dd></div>
+            <div><dt>Gestión</dt><dd>{admissionRoom.academicYear || "Sin definir"}</dd></div>
+            <div><dt>Turno u horario</dt><dd>{admissionRoom.schedule || "Sin definir"}</dd></div>
+          </dl>}
           </FormSection>
           <FormSection title="Madre y padre">
           <div className="form-section-label">MADRE · ACCESO A MICOLE</div>
@@ -1092,9 +1105,10 @@ export function WorkspaceModal({
           <FormSection title="Destinatarios">
           <Field label="Aula destinataria" name="classroomId"><select name="classroomId" value={noticeRoom} required={role==='teacher'} onChange={e=>{setNoticeRoom(e.target.value);setNoticeTargets([]);setNoticeSearch('');}}>{role!=='teacher'&&<option value="">Toda la institución</option>}{rooms.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           <Field label="Para quién" name="audience"><select name="audience" value={noticeAudience} onChange={e=>{setNoticeAudience(e.target.value);setNoticeTargets([]);}}><option value="families">Familias</option><option value="all">Toda la comunidad</option><option value="staff">Equipo docente</option></select></Field>
+          {liveMode && noticeRoom && noticeAudience!=="staff" && <AgendaPeriodFields key={noticeRoom} schoolId={school?.id} roomId={noticeRoom}/>}
           {noticeRoom&&noticeAudience!=='staff'&&<><p className="muted">Sin selección se envía a todas las familias del aula. Al elegir niños, solo sus padres recibirán el aviso{noticeAudience==='all'?' junto al equipo del aula':''}.</p><Field label="Buscar niño" name="noticeSearch"><input value={noticeSearch} onChange={e=>setNoticeSearch(e.target.value)} placeholder="Nombre o apellido"/></Field><div className="notice-targets">{students.filter(s=>s.status==='active'&&s.classroomId===noticeRoom&&fullName(s).toLowerCase().includes(noticeSearch.toLowerCase())).map(s=><label key={s.id}><input name="targetStudentIds" value={s.id} type="checkbox" checked={noticeTargets.includes(s.id)} onChange={e=>setNoticeTargets(old=>e.target.checked?[...old,s.id]:old.filter(id=>id!==s.id))}/>{fullName(s)}</label>)}</div><small>{noticeTargets.length?`${noticeTargets.length} niños seleccionados`:'Todas las familias del aula'}</small></>}
           </FormSection>
-          <FormSection title="Confirmación y recordatorios">
+          <FormSection title="Confirmación y recordatorios (opcional)">
           <div className="soft-note">¿Es importante que lo vean al entrar? Activa «He leído». Aparecerá al abrir o volver a MiCole hasta que cada destinatario confirme personalmente. Abrirlo no confirma su lectura.</div>
           <div className="notice-flags"><label><input name="requiresAcknowledgment" type="checkbox" checked={noticeRequired} onChange={e=>{setNoticeRequired(e.target.checked);if(e.target.checked)setNoticeHourly(true);}}/> Solicitar confirmación: «He leído»</label><label><input name="remindHourly" type="checkbox" checked={noticeHourly} onChange={e=>setNoticeHourly(e.target.checked)}/> Recordar cada hora hasta {noticeRequired?'que confirme la lectura':'que lo lea'}</label>{['health','pickup'].includes(noticeCategory)&&<label><input key={noticeCategory} type="checkbox" name="urgent" defaultChecked={recovered?.urgent===undefined?true:recovered.urgent===true}/> Urgente: puede notificarse durante el descanso</label>}</div>
           <div className="soft-note">Descanso de 22:00 a 07:00 (Bolivia), salvo urgencias de salud o recojo. Los avisos obligatorios, de salud y de recojo estarán disponibles incluso con pagos pendientes. Una vez publicado, puedes retirarlo y crear una nueva versión.</div>
@@ -1180,7 +1194,7 @@ export function WorkspaceModal({
             </Field>
           </div>
           {type === "event" && (<>
-            <Field label="Materia (opcional)" name="classSubjectId"><select key={eventRoomId} name="classSubjectId" defaultValue={editEvent?.classSubjectId||""}><option value="">Actividad general del aula</option>{subjectOptions(data,eventRoomId||(role==="teacher"?rooms[0]?.id||"":""),identity,role).map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
+            <Field label="Materia (opcional)" name="classSubjectId"><select key={eventRoomId} name="classSubjectId" defaultValue={editEvent?.classSubjectId||(contextRoom===eventRoomId?formParams.get("subject")||"":"")}><option value="">Actividad general del aula</option>{subjectOptions(data,eventRoomId||(role==="teacher"?rooms[0]?.id||"":""),identity,role).map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
           <Field label="Tipo" name="eventType">
               <select
                 name="eventType"

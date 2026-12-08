@@ -2,9 +2,10 @@ import {isAcademicAdministrator} from '../lib/academicWorkspace';
 import {useSchoolWorkspace} from "../lib/useSchoolWorkspace";
 import {today} from "../lib/billing";
 import { useState } from "react";
+import { useAcademicPlanning } from "../lib/useAcademicPlanning";
 import { useLocation } from "react-router-dom";
 import type { FormEvent } from "react";
-import { Plus, BookOpen } from "lucide-react";
+import { Bell, Plus, BookOpen } from "lucide-react";
 import {
   Badge,
   Button,
@@ -21,6 +22,7 @@ import { liveMode } from "../lib/supabase";
 import { dateLabel, uid } from "../lib/format";
 import {
   assignmentDate,
+  assignmentPriority,
   learningDay,
   assignmentLabels,
   canManageAssignment,
@@ -72,10 +74,15 @@ export function Subjects({
   );
   const room = rooms.find((r) => r.id === roomId) || rooms[0],
     director = isAcademicAdministrator(role,identity,school?.id);
+  const canEditMetadata = role === "director";
   const courses = data.classSubjects.filter(
       (cs) => cs.classroomId === room?.id && (director ? (!availability || (availability === "active" ? cs.active : !cs.active)) : cs.active) && subjectName(data,cs.id).toLocaleLowerCase().includes(query.toLocaleLowerCase()),
     ),
     suggestions = subjectSuggestions(data, name);
+  const catalogEntry = data.subjects.find((subject) => subject.schoolId === school?.id &&
+    (edit && edit !== "new" ? subject.id === edit.subjectId : subject.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase()));
+  const courseEntry = edit && edit !== "new" ? edit
+    : data.classSubjects.find(item => item.classroomId === room?.id && item.subjectId === catalogEntry?.id);
   const open = (cs: ClassSubject | "new") => {
     setEdit(cs);
     setName(cs === "new" ? "" : subjectName(data, cs.id));
@@ -90,11 +97,12 @@ export function Subjects({
     try {
       if (!liveMode && !publicDemo)
         throw new Error("Conecta Supabase para administrar las materias.");
-      await rpc("configure_class_subject", {
+      await rpc(canEditMetadata ? "configure_class_subject_details" : "configure_class_subject", {
         p_classroom_id: room.id,
         p_name: name,
         p_teacher_ids: f.getAll("teacherIds"),
         p_active: f.get("active") === "on",
+        ...(canEditMetadata ? { p_details: { area: read(f, "academicArea"), modality: read(f, "modality"), specialty: read(f, "specialty") } } : {}),
       });
       await store.refresh();
       setEdit(null);
@@ -171,7 +179,10 @@ export function Subjects({
         </div>
       )}
       <div className="card-grid">
-        {courses.map((cs) => (
+        {courses.map((cs) => {
+          const subject = data.subjects.find((item) => item.id === cs.subjectId);
+          const details = [subject?.academicArea, cs.modality, cs.specialty].filter(Boolean);
+          return (
           <article className="entity-card" key={cs.id}>
             <div className="entity-top">
               <BookOpen size={23} />
@@ -181,6 +192,7 @@ export function Subjects({
               />
             </div>
             <h3>{subjectName(data, cs.id)}</h3>
+            {!!details.length && <p>{details.join(" · ")}</p>}
             <p>
               {data.subjectTeachers
                 .filter((t) => t.classSubjectId === cs.id)
@@ -192,10 +204,10 @@ export function Subjects({
             </p>
             <div className="subject-card-actions">
               <Button variant="secondary" onClick={()=>go(`assignments?classroom=${cs.classroomId}&subject=${cs.id}`)}>Ver tareas</Button>
-              {director && <Button variant="ghost" onClick={() => open(cs)}>Docentes y estado</Button>}
+              {director && <Button variant="ghost" onClick={() => open(cs)}>Editar materia</Button>}
             </div>
           </article>
-        ))}
+        );})}
       </div>
       {!courses.length && (
         <Empty
@@ -209,7 +221,7 @@ export function Subjects({
       )}
       {edit && (
         <Modal
-          title={edit === "new" ? "Asignar materia" : "Docentes de la materia"}
+          title={edit === "new" ? "Asignar materia" : "Editar materia"}
           onClose={() => setEdit(null)}
           onSubmit={save}
           busy={busy}
@@ -237,6 +249,14 @@ export function Subjects({
           {edit === "new" && (
             <p>Si no existe, se crea para esta institución al guardar.</p>
           )}
+          {canEditMetadata && <FormSection key={catalogEntry?.id || "new-catalog-subject"} title="Datos académicos de la materia">
+            {catalogEntry && <p>El área se comparte en el catálogo. La modalidad y la especialidad se configuran para este curso.</p>}
+            <div className="form-grid">
+              <Field label="Área académica" name="academicArea" maxLength={100} defaultValue={catalogEntry?.academicArea}/>
+              <Field label="Modalidad" name="modality" maxLength={100} defaultValue={courseEntry?.modality}/>
+              <Field label="Especialidad (si aplica)" name="specialty" maxLength={100} defaultValue={courseEntry?.specialty}/>
+            </div>
+          </FormSection>}
           <fieldset className="academic-checkboxes">
             <legend>Docente responsable de la materia</legend>
             {!data.teachers.some(t=>t.schoolId===school?.id&&t.status!=="inactive") && <p>Registra primero al docente en el directorio de la institución.</p>}
@@ -281,7 +301,7 @@ type TaskDialog =
   | { kind: "assignment"; task?: Assignment }
   | { kind: "submission"; task: Assignment }
   | { kind: "review"; task: Assignment; submission: AssignmentSubmission };
-export function Assignments(props: PageProps) {
+export function Assignments(props: PageProps & { subjectScope?: string }) {
   const { store, school, role, identity, student, students } = props,
     data = store.data;
   const location = useLocation();
@@ -293,6 +313,8 @@ export function Assignments(props: PageProps) {
     [expanded, setExpanded] = useState(""),
     [dialog, setDialog] = useState<TaskDialog | null>(null),
     [error, setError] = useState("");
+  const [savingProgress, setSavingProgress] = useState("");
+  const [showDone, setShowDone] = useState(false);
   const rooms = data.classrooms.filter(
     (r) =>
       r.schoolId === school?.id &&
@@ -302,16 +324,44 @@ export function Assignments(props: PageProps) {
         r.id === student?.classroomId),
   );
   const staff = role === "director" || role === "teacher";
+  const family = role === "student" || role === "guardian";
+  const progress = useAcademicPlanning<{items:{assignmentId:string;completedAt:string|null;reviewedAt:string|null}[]}>(
+    "assignment_progress_workspace", { p_student: student?.id },
+    family && student && !identity.support && (liveMode || publicDemo) ? school?.id : undefined,
+    ["assignment_progress_marks", "assignments"],
+  );
+  const marks = new Map(progress.data?.items.map(item => [item.assignmentId,item]));
+  const submissions = new Map(data.submissions.filter(item => item.studentId === student?.id).map(item => [item.assignmentId,item]));
+  const done = (task: Assignment) => role === "guardian" ? !!marks.get(task.id)?.reviewedAt
+    : task.requiresSubmission === false ? !!marks.get(task.id)?.completedAt
+    : ["submitted","reviewed"].includes(submissions.get(task.id)?.status || "");
   const list = data.assignments
     .filter(
       (a) =>
         a.schoolId === school?.id &&
         rooms.some((r) => r.id === a.classroomId) &&
         (!roomId || a.classroomId === roomId) &&
-        (!subjectId || a.classSubjectId === subjectId) &&
-        (!state || a.status === state),
+        (!(props.subjectScope || subjectId) || a.classSubjectId === (props.subjectScope || subjectId)) &&
+        (!state || a.status === state) && (!family || a.status !== "draft"),
     )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => family
+      ? Number(done(a)) - Number(done(b)) ||
+        (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity) ||
+        b.createdAt.localeCompare(a.createdAt)
+      : b.createdAt.localeCompare(a.createdAt));
+  const visible = family && !showDone ? list.filter(task => !done(task)) : list;
+  async function mark(task: Assignment) {
+    if (!student || savingProgress) return;
+    setError("");
+    setSavingProgress(task.id);
+    try {
+      await rpc("set_assignment_progress",{p_assignment:task.id,p_student:student.id,p_done:!done(task)});
+      progress.refresh();
+      await store.refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "No se pudo guardar el estado.");
+    } finally { setSavingProgress(""); }
+  }
   const open = (value: TaskDialog) => {
     setError("");
     setDialog(value);
@@ -352,7 +402,7 @@ export function Assignments(props: PageProps) {
           {error}
         </div>
       )}
-      <div className="academic-filters">
+      {!family && <div className="academic-filters">
         <Field label="Aula" name="taskRoom">
           <select
             value={roomId}
@@ -399,10 +449,14 @@ export function Assignments(props: PageProps) {
             ))}
           </select>
         </Field>
-      </div>
-      {!list.length && (
+      </div>}
+      {family && list.some(done) && <div className="planning-actions">
+        <Button variant="secondary" onClick={() => setShowDone(value => !value)}>{showDone ? "Mostrar solo pendientes" : "Mostrar atendidas"}</Button>
+      </div>}
+      {progress.error && <div className="message error" role="alert">{progress.error} <Button variant="ghost" onClick={progress.refresh}>Reintentar</Button></div>}
+      {!visible.length && (
         <Empty
-          title="Todavía no hay tareas"
+          title={family && list.length ? "Estás al día con tus tareas" : "Todavía no hay tareas"}
           subtitle={
             staff
               ? "Publica una tarea para un aula y, si corresponde, una materia."
@@ -411,7 +465,8 @@ export function Assignments(props: PageProps) {
         />
       )}
       <div className="academic-task-list">
-        {list.map((task) => {
+        {visible.map((task) => {
+          const priority = assignmentPriority(task.dueAt);
           const managed = canManageAssignment(data, identity, role, task),
             own = data.submissions.find(
               (s) => s.assignmentId === task.id && s.studentId === student?.id,
@@ -430,22 +485,24 @@ export function Assignments(props: PageProps) {
                   {subjectName(data, task.classSubjectId)} ·{" "}
                   {rooms.find((r) => r.id === task.classroomId)?.name}
                 </span>
-                <Badge
+                {family && !done(task) ? <span className={`assignment-priority priority-${priority.tone}`}>{priority.tone==="urgent"&&<Bell size={14} aria-hidden="true"/>}{priority.label}</span> : <Badge
                   status={task.status}
                   label={assignmentLabels[task.status]}
-                />
+                />}
               </div>
               <h3>{task.title}</h3>
               <p>
                 {task.dueAt
-                  ? `Entrega hasta ${dateLabel(task.dueAt)} · ${task.allowLate ? "Admite entregas atrasadas" : "Plazo estricto"}`
+                  ? `${task.requiresSubmission===false?"Para el":"Entrega hasta"} ${dateLabel(learningDay(task.dueAt))}${task.requiresSubmission===false?"":task.allowLate?" · Admite entregas atrasadas":" · Plazo estricto"}`
                   : "Sin fecha límite"}{" "}
-                · {task.maxScore} puntos
+                {task.requiresSubmission === false ? " · Sin entrega en MiCole" : ` · ${task.maxScore} puntos`}
               </p>
               {!staff && (
                 <Badge
-                  status={own?.status || "pending"}
-                  label={own ? submissionLabels[own.status] : "Sin entregar"}
+                  status={done(task) ? "active" : own?.status || "pending"}
+                  label={role === "guardian" && done(task) ? "Revisada por la familia" : task.requiresSubmission === false
+                    ? marks.get(task.id)?.completedAt ? "Hecha" : "Por hacer"
+                    : own ? submissionLabels[own.status] : "Sin entregar"}
                 />
               )}
               <div className="table-actions">
@@ -458,7 +515,7 @@ export function Assignments(props: PageProps) {
                   {expanded === task.id
                     ? "Cerrar detalle"
                     : managed
-                      ? `Ver tarea y entregas (${delivered.length}/${roster.length})`
+                      ? task.requiresSubmission===false?"Ver tarea":`Ver tarea y entregas (${delivered.length}/${roster.length})`
                       : "Ver tarea"}
                 </Button>
                 {managed && (
@@ -476,11 +533,16 @@ export function Assignments(props: PageProps) {
                       : "Entregar tarea"}
                   </Button>
                 )}
+                {student && progress.data && (role === "guardian" || role === "student" && task.requiresSubmission === false) && (
+                  <Button variant="secondary" disabled={!!savingProgress} onClick={() => void mark(task)}>
+                    {done(task) ? "Deshacer marca" : role === "guardian" ? "Marcar revisada" : "Marcar hecha"}
+                  </Button>
+                )}
               </div>
               {expanded === task.id && (
                 <div className="academic-task-detail">
                   <p className="preserve-lines">{task.instructions}</p>
-                  {managed ? (
+                  {managed && task.requiresSubmission!==false ? (
                     <>
                       <h4>Entregas del aula</h4>
                       {roster.map((child) => {
@@ -623,9 +685,11 @@ function AcademicDialog({
             instructions: read(f, "instructions"),
             due_at: assignmentDate(read(f, "dueDate")),
             allow_late: f.get("allowLate") === "on",
+            requires_submission: scoreTask || f.get("requiresSubmission") === "on",
             max_score: Number(read(f, "maxScore")),
             status: read(f, "status"),
             gradeable:scoreTask,term_id:read(f,"gradeTerm"),assessment_date:read(f,"gradeDate"),grade_weight:Number(read(f,"gradeWeight")||1),
+            ...(scoreTask ? { partial_no: read(f,"gradePartial") || null } : {}),
           },
         });
       } else if (dialog.kind === "submission") {
@@ -731,7 +795,11 @@ function AcademicDialog({
           </FormSection>
           <FormSection title="Entrega y publicación">
             <label className="check-field"><input type="checkbox" checked={scoreTask} disabled={!!linked} onChange={e=>setGradeable(e.target.checked)}/> Puntuable: crear columna en notas al publicar</label>
-            {scoreTask&&<><Field label="Periodo de la nota" name="gradeTerm"><select name="gradeTerm" required defaultValue={linked?.termId||''}><option value="">Selecciona periodo</option>{gradeTerms.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field><Field label="Fecha de evaluación" name="gradeDate" type="date" required defaultValue={linked?.assessmentDate||today()}/><Field label="Peso de la tarea" name="gradeWeight" type="number" min={0.01} max={1000} step="0.01" required defaultValue={linked?.weight||1}/><p className="auth-hint">Al revisar una entrega, su puntuación se guardará en la planilla. La tarea debe estar publicada y pertenecer a un periodo abierto.</p></>}
+            {scoreTask ? <p>Las tareas puntuables requieren entrega.</p> : <label className="check-field">
+              <input type="checkbox" name="requiresSubmission" defaultChecked={dialog.task ? dialog.task.requiresSubmission !== false : false}/>
+              Pedir entrega en MiCole
+            </label>}
+            {scoreTask&&<><Field label="Periodo de la nota" name="gradeTerm"><select name="gradeTerm" required defaultValue={linked?.termId||''}><option value="">Selecciona periodo</option>{gradeTerms.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field><Field label="Fecha de evaluación" name="gradeDate" type="date" required defaultValue={linked?.assessmentDate||today()}/><Field label="Parcial de la tarea" name="gradePartial" type="number" min={1} max={12} defaultValue={linked?.partialNo || (linked ? "" : 1)}/><Field label="Peso de la tarea" name="gradeWeight" type="number" min={0.01} max={1000} step="0.01" required defaultValue={linked?.weight||1}/><p className="auth-hint">Al revisar una entrega, su puntuación se guardará en la planilla. La tarea debe estar publicada y pertenecer a un periodo abierto.</p></>}
 
             <Field
               label="Fecha límite (opcional)"

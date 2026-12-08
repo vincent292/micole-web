@@ -49,9 +49,20 @@ export function canSubmitAssignment(
 ) {
   return (
     a.status === "published" &&
+    a.requiresSubmission !== false &&
     submission?.status !== "reviewed" &&
     (a.allowLate || !a.dueAt || Date.parse(a.dueAt) >= now)
   );
+}
+
+export function assignmentPriority(dueAt?: string, now = new Date()) {
+  if (!dueAt || !Number.isFinite(Date.parse(dueAt))) return { days: Infinity, tone: "neutral", label: "Sin fecha límite" };
+  const days = (Date.parse(learningDay(dueAt)) - Date.parse(learningDay(now.toISOString()))) / 86_400_000;
+  return {
+    days,
+    tone: days <= 3 ? "urgent" : days <= 5 ? "soon" : "later",
+    label: days < 0 ? "Vencida" : days === 0 ? "Vence hoy" : days === 1 ? "Vence mañana" : `Vence en ${days} días`,
+  };
 }
 export function subjectOptions(
   data: AppData,

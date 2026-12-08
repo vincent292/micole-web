@@ -114,6 +114,8 @@ export function AttendanceWeekSheet({
               {selectedDay?.sessionStatus === "confirmed"
                 ? "Lista confirmada"
                 : "Lista del día"}
+              {selectedDay?.term && ` · ${selectedDay.term}`}
+              {selectedDay?.partial ? ` · Parcial ${selectedDay.partial}` : ""}
             </span>
           </div>
           <div
@@ -244,6 +246,7 @@ export function AttendanceWeekSheet({
                         {attendanceDayLabel(date.date)}
                         <small>{date.date.slice(0, 4)}</small>
                       </button>
+                      {date.term && <small>{date.term}{date.partial ? ` · P${date.partial}` : ""}</small>}
                       {!date.isSchoolDay && <small>{date.label}</small>}
                       {date.sessionStatus && (
                         <small>

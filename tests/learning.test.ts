@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   assignmentDate,
+  assignmentPriority,
   canManageAssignment,
   canSubmitAssignment,
   learningDay,
@@ -8,6 +9,16 @@ import {
 } from "../src/lib/learning";
 import type { AppData, Assignment, Identity } from "../src/lib/types";
 describe("reglas académicas de la interfaz", () => {
+  it("ordena la urgencia por días calendario en Bolivia, incluso cerca de la medianoche UTC", () => {
+    const now=new Date("2030-12-08T03:30:00Z");
+    expect(assignmentPriority(assignmentDate("2030-12-06"),now)).toMatchObject({days:-1,tone:"urgent",label:"Vencida"});
+    expect(assignmentPriority(assignmentDate("2030-12-08"),now)).toMatchObject({days:1,tone:"urgent",label:"Vence mañana"});
+    expect(assignmentPriority(assignmentDate("2030-12-10"),now).tone).toBe("urgent");
+    expect(assignmentPriority(assignmentDate("2030-12-11"),now).tone).toBe("soon");
+    expect(assignmentPriority(assignmentDate("2030-12-12"),now).tone).toBe("soon");
+    expect(assignmentPriority(assignmentDate("2030-12-13"),now).tone).toBe("later");
+    expect(assignmentPriority(undefined,now).tone).toBe("neutral");
+  });
   it("conserva el día seleccionado en Bolivia al persistir el vencimiento en UTC", () => {
     const due = assignmentDate("2030-12-01")!;
     expect(new Date(due).toISOString()).toBe("2030-12-02T03:59:59.999Z");

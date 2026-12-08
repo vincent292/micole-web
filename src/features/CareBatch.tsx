@@ -6,6 +6,7 @@ import { today } from "../lib/billing";
 import { dateLabel } from "../lib/format";
 import { rpc } from "../lib/repository";
 import { schoolRooms } from "../lib/workspaceFocus";
+import { allowsDailyCare } from "../lib/kinder";
 import { careKinds, foodAmounts, hourOptions, hygieneKinds, moods } from "../lib/school";
 import { clearCareBatchAttempt, readCareBatchAttempt, rememberCareBatchAttempt, type CareBatchAttempt, type GroupCareKind, type GroupCareValues } from "../lib/careBatch";
 import type { PageProps } from "./Pages";
@@ -24,8 +25,12 @@ const options = (values: Record<string, string>) => Object.entries(values).map((
 export function CareBatchModal(p: PageProps & { initialDay: string; onClose: () => void; onSaved: (count: number, day: string, studentId: string) => void }) {
   const requestedRoom = new URLSearchParams(useLocation().search).get("classroom");
   const scope = JSON.stringify([p.identity.id, p.role, p.school?.id, p.identity.support?.id || ""]);
-  const [restored] = useState(() => readCareBatchAttempt(scope));
-  const rooms = schoolRooms(p.store.data, p.school?.id, p.role, p.identity).filter(room => room.active !== false);
+  const rooms = schoolRooms(p.store.data, p.school?.id, p.role, p.identity)
+    .filter(room => room.active !== false && allowsDailyCare(room, p.school));
+  const [restored] = useState(() => {
+    const attempt = readCareBatchAttempt(scope);
+    return rooms.some(room => room.id === attempt?.payload.p_classroom_id) ? attempt : null;
+  });
   const [roomId, setRoomId] = useState(restored?.payload.p_classroom_id || rooms.find(room => room.id === requestedRoom)?.id || rooms[0]?.id || "");
   const [day, setDay] = useState(restored?.payload.p_day || p.initialDay);
   const [values, setValues] = useState<GroupCareValues>(() => restored?.values || ({ kind: "meal", occurred_at: currentHour(), ended_at: "14:00", food: "", amount: "all", hygiene: "toilet", mood: "calm", note: "" }));

@@ -1,3 +1,6 @@
+import {CourseAgendaFeed} from "./CourseAgendaFeed";
+import {AgendaPeriodFields} from "./AgendaPeriodFields";
+import {liveMode} from "../lib/supabase";
 import {useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {Download, Plus} from 'lucide-react';
@@ -19,12 +22,16 @@ export function AcademicFollowup(p: PageProps & {roomId?: string; childId?: stri
   const subjectId = p.subjectId || params.get('subject') || null;
   const feed = useAcademicPlanning<Observation[]>('student_observation_workspace', {
     p_room: roomId, p_student: childId, p_subject: subjectId,
-  }, p.school?.id);
+  }, liveMode && (roomId || childId) ? undefined : p.school?.id);
   const [creating, setCreating] = useState(false);
+  const [agendaRevision,setAgendaRevision] = useState(0);
+  const agendaRoom = roomId || (childId ? p.student?.classroomId || p.students.find(student=>student.id===childId)?.classroomId : undefined);
   const canWrite = p.role === 'director' || p.role === 'teacher';
   return <section>
-    <SectionTitle title="Seguimiento del alumno" subtitle="Reconocimientos y observaciones compartidos con tutoría, Dirección y la familia."
+    <SectionTitle title={p.role==="guardian" ? "Agenda de mi hijo" : "Agenda del curso"} subtitle="Avisos, reconocimientos, incidencias y respuestas de las familias."
       action={canWrite && roomId ? <Button icon={Plus} onClick={() => setCreating(true)}>Agregar observación</Button> : undefined}/>
+    {liveMode && agendaRoom && p.school ? <CourseAgendaFeed schoolId={p.school.id} roomId={agendaRoom} studentId={childId||undefined}
+      subjectId={subjectId||undefined} students={p.students.filter(s=>s.classroomId===agendaRoom)} staff={canWrite} revision={agendaRevision}/> : <>
     {feed.error && <p className="message error" role="alert">{feed.error}</p>}
     {feed.loading ? <p>Cargando seguimiento…</p> : !feed.data?.length ? <Empty title="Sin observaciones registradas"/> :
       <div className="observation-list">{feed.data.map(item => <article className={`panel observation observation-${item.kind}`} key={item.id}>
@@ -32,8 +39,9 @@ export function AcademicFollowup(p: PageProps & {roomId?: string; childId?: stri
         <h3>{item.studentName}</h3><p className="muted">{item.subjectName} · {item.authorName}</p><p className="observation-body">{item.body}</p>
         {item.photo && <img src={item.photo} alt="Foto adjunta a la observación" loading="lazy"/>}
       </article>)}</div>}
+    </>}
     {creating && roomId && <ObservationEditor {...p} roomId={roomId} childId={childId || undefined} subjectId={subjectId || undefined}
-      onClose={() => setCreating(false)} onSaved={() => {setCreating(false); feed.refresh();}}/>}
+      onClose={() => setCreating(false)} onSaved={() => {setCreating(false); feed.refresh(); setAgendaRevision(v=>v+1);}}/>}
   </section>;
 }
 function ObservationEditor(p: PageProps & {roomId: string; childId?: string; subjectId?: string; onClose: () => void; onSaved: () => void}) {
@@ -46,8 +54,10 @@ function ObservationEditor(p: PageProps & {roomId: string; childId?: string; sub
     void (async () => {
       const file = form.get('photo') as File;
       const photo = file?.size ? await observationPhoto(file) : null;
-      await rpc('save_student_observation', {p_id: requestId, p_student: form.get('student'), p_subject: form.get('subject') || null,
-        p_kind: form.get('kind'), p_body: form.get('body'), p_photo: photo});
+      await rpc(liveMode?'save_student_agenda_report':'save_student_observation', {p_id: requestId, p_student: form.get('student'), p_subject: form.get('subject') || null,
+        p_kind: form.get('kind'), p_body: form.get('body'), p_photo: photo,
+        ...(liveMode?{p_term:form.get('periodTerm')||null,p_partial:form.get('periodPartial')?Number(form.get('periodPartial')):null,
+          p_share_with_student:form.has('shareWithStudent')}:{})});
       p.onSaved();
     })().catch(e => setError(e.message)).finally(() => setBusy(false));
   }}>
@@ -57,9 +67,11 @@ function ObservationEditor(p: PageProps & {roomId: string; childId?: string; sub
     <Field label="Materia" name="subject"><select name="subject" required={!general} defaultValue={p.subjectId || (general ? '' : subjects[0]?.value || '')}>
       {general && <option value="">Seguimiento del paralelo</option>}{subjects.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
     </select></Field>
+    {liveMode && <AgendaPeriodFields schoolId={p.school?.id} roomId={p.roomId}/>}
     <Field label="Tipo de observación" name="kind"><select name="kind"><option value="positive">Reconocimiento</option><option value="incident">Incidencia</option></select></Field>
     <Field label="Descripción" name="body"><textarea name="body" required minLength={3} maxLength={4000}/></Field>
     <Field label="Foto opcional" name="photo"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"/></Field>
+    {liveMode && <label className="checkbox-row"><input type="checkbox" name="shareWithStudent"/> Compartir también el texto con el estudiante</label>}
     <p className="registration-help">Al guardar, la observación estará disponible para la familia del alumno, tutoría y Dirección.</p>
   </Modal>;
 }

@@ -29,7 +29,7 @@ export function useGradeSheet(
           "academic_class_policies", "academic_reinforcements",
           "assessments",
           "assessment_scores",
-          "academic_terms",
+          "academic_terms", "trimester_capture", "trimester_marks",
           "gradebook_rules",
           "gradebook_settings",
           "students",
