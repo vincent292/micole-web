@@ -1,4 +1,5 @@
 import {useLocation} from 'react-router-dom';
+import { PageSkeleton } from "../components/PageSkeleton";
 import { SchoolCalendar } from "./SchoolCalendar";
 import {validateSchoolTimetable} from "../lib/boliviaTimetable";
 import { useState } from "react";
@@ -55,7 +56,7 @@ export function Timetables(p: PageProps) {
     return <section>
       <SectionTitle title="Horario semanal de clases" subtitle={classroom?.name}/>
       {ws.error && <p role="alert" className="message error">{ws.error}</p>}
-      {ws.loading && !d ? <p role="status">Cargando horario…</p>
+      {ws.loading && !d ? <PageSkeleton variant="timetable" label="Cargando horario…" />
         : d && published && classroom ? <FamilyWeek version={published} data={d} roomId={classroom.id}/>
         : !ws.error && <Empty title="Aún no hay un horario publicado para este curso"/>}
     </section>;
@@ -93,7 +94,7 @@ export function Timetables(p: PageProps) {
         </p>
       )}
       {ws.loading && !d ? (
-        <p role="status">Cargando horarios…</p>
+        <PageSkeleton variant="timetable" label="Cargando horarios…" />
       ) : (
         d && (
           <>

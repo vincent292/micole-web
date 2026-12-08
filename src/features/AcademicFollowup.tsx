@@ -5,6 +5,7 @@ import {useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {Download, Plus} from 'lucide-react';
 import {Button, Empty, Field, Modal, SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {rpc} from '../lib/repository';
 import {useAcademicPlanning} from '../lib/useAcademicPlanning';
 import {observationPhoto, percentage, type AcademicSummary, type Observation} from '../lib/academicWorkspace';
@@ -33,7 +34,7 @@ export function AcademicFollowup(p: PageProps & {roomId?: string; childId?: stri
     {liveMode && agendaRoom && p.school ? <CourseAgendaFeed schoolId={p.school.id} roomId={agendaRoom} studentId={childId||undefined}
       subjectId={subjectId||undefined} students={p.students.filter(s=>s.classroomId===agendaRoom)} staff={canWrite} revision={agendaRevision}/> : <>
     {feed.error && <p className="message error" role="alert">{feed.error}</p>}
-    {feed.loading ? <p>Cargando seguimiento…</p> : !feed.data?.length ? <Empty title="Sin observaciones registradas"/> :
+    {feed.loading && !feed.data ? <PageSkeleton variant="feed" label="Cargando seguimiento…" /> : !feed.data?.length ? <Empty title="Sin observaciones registradas"/> :
       <div className="observation-list">{feed.data.map(item => <article className={`panel observation observation-${item.kind}`} key={item.id}>
         <header><span className="observation-kind">{item.kind === 'positive' ? 'Reconocimiento' : 'Incidencia'}</span><time>{new Date(item.created_at).toLocaleString('es-BO')}</time></header>
         <h3>{item.studentName}</h3><p className="muted">{item.subjectName} · {item.authorName}</p><p className="observation-body">{item.body}</p>
@@ -87,7 +88,7 @@ export function ConsolidatedGrades(p: PageProps & {roomId: string}) {
     <SectionTitle title="Consolidado de notas" subtitle="Consulta por alumno las materias, los períodos y la forma de evaluación."/>
     <Field label="Alumno" name="summaryStudent"><select value={studentId} onChange={e => setStudentId(e.target.value)}>{children.map(s => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}</select></Field>
     {(result.error || error) && <p className="message error" role="alert">{result.error || error}</p>}
-    {result.loading ? <p>Cargando notas…</p> : data && <>
+    {result.loading && !data ? <PageSkeleton variant="table" label="Cargando notas…" /> : data && <>
       <div className="academic-summary-heading"><p>Nota mínima de aprobación {data.passMark} / 100</p><Button icon={Download} disabled={busy} onClick={() => {
         setBusy(true); setError(''); void import('../lib/institutionPdf').then(api => api.academicSummaryPdf(p.school!, data))
           .then(bytes => downloadRegistrationBlob(bytes as BlobPart, `notas-${studentId}.pdf`, 'application/pdf'))

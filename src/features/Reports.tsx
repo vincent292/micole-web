@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { AlertCircle, ArrowDownToLine, CalendarRange, ChevronLeft, ChevronRight, CircleDollarSign, Download, FileBarChart2, Printer, RefreshCw, Wallet } from "lucide-react";
 import { Badge, Button, Empty, SearchBox, StatCard } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import type { PageProps } from "./Pages";
 import { rpc } from "../lib/repository";
 import { liveMode } from "../lib/supabase";
@@ -164,7 +165,7 @@ export function Reports({ store, school, role, identity }: PageProps) {
       <p className="report-explanation">{platform ? "Los cobros se filtran por fecha de pago; las licencias, por mes de emisión, y las activaciones, por su fecha de creación. El estado es actual." : "Los ingresos se filtran por fecha de cobro; las cuotas y la mora, por fecha de vencimiento. El estado de las cuotas es actual."}</p>
       {!liveMode && <p className="report-demo-note">Datos de prueba. Los movimientos se ilustran a partir de pagos locales; en línea se consulta el registro de pagos verificados.</p>}
       {error && <div className="message error" role="alert"><AlertCircle size={19} /><span>{error}</span><Button variant="ghost" onClick={() => setRevision((n) => n + 1)}>Reintentar reporte</Button></div>}
-      {busy && !report && <div className="report-loading" role="status"><RefreshCw size={24} /><div><b>Preparando tu reporte…</b><span>Consultando cuotas y movimientos del período.</span></div></div>}
+      {busy && !report && <PageSkeleton variant="dashboard" label="Preparando tu reporte…" />}
       {report && totals && <>
         <div className="report-print-header"><h1>MiCole · Reporte financiero</h1><p>{reportLabel} · {dateLabel(report.fromDate)} al {dateLabel(report.toDate)}</p><p>{selectedStudent?.name || (applied.classroomId ? classroomName(applied.classroomId) : "")}</p><small>Generado el {new Date(report.generatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}. Estado de cuotas actual.</small></div>
         <div className="report-period"><span>{reportLabel} <i>·</i> {dateLabel(report.fromDate)} — {dateLabel(report.toDate)}</span><small>Actualizado {new Date(report.generatedAt).toLocaleTimeString("es-BO", { timeZone: "America/La_Paz", hour: "2-digit", minute: "2-digit" })}</small></div>

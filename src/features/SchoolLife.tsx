@@ -12,6 +12,7 @@ import {
   SectionTitle,
   StatCard,
 } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import type { PageProps } from "./Pages";
 import { fullName } from "./Pages";
 import { rpc } from "../lib/repository";
@@ -226,9 +227,7 @@ function Loading({ loading, error }: { loading: boolean; error: string }) {
       {error}
     </div>
   ) : loading ? (
-    <p className="muted" role="status">
-      Cargando información…
-    </p>
+    <PageSkeleton variant="table" compact label="Cargando información…" />
   ) : null;
 }
 export function Care(p: PageProps) {

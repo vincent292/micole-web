@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { FileDown, FileSpreadsheet } from "lucide-react";
 import { Button, Empty, Field } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { AcademicGradeReport } from "./AcademicGradeReport";
 import { centralizerCourses, saveCentralizerFile, type AcademicCentralizerData } from "../lib/academicCentralizer";
 import { schoolCsv, type ReportCard } from "../lib/school";
@@ -82,7 +83,11 @@ export function AcademicCentralizer({ school, yearId, subjectTeachers, teachers 
         </select>
       </Field>
       {workspace.error && <div className="message error" role="alert"><span>{workspace.error}</span><Button variant="ghost" onClick={workspace.refresh}>Reintentar</Button></div>}
-      {(workspace.loading || workspace.refreshing) && <p role="status">{workspace.refreshing ? "Actualizando centralizador…" : "Cargando centralizador…"}</p>}
+      {workspace.loading && !data ? (
+        <PageSkeleton variant="matrix" label="Cargando centralizador…" />
+      ) : workspace.refreshing ? (
+        <p className="muted" role="status">Actualizando centralizador…</p>
+      ) : null}
       {data && !term && <Empty title="Sin trimestres configurados" subtitle="Configura los períodos desde Evaluación y libretas." />}
       {data && term && (
         <>

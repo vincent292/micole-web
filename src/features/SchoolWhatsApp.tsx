@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Bot, CircleHelp, MessageSquare, Plus, RefreshCw, Send, UserRound, X } from 'lucide-react';
 import { Button, Empty, Field, SearchBox, SectionTitle } from '../components/UI';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { WhatsAppConnection } from './WhatsAppConnection';
 import { useWhatsAppWorkspace, formatSavedWhatsAppReply, whatsAppRequest, whatsAppStages, whatsAppMessageStatus, whatsAppWindowOpen, type WhatsAppConversation, type WhatsAppSettings, type WhatsAppWorkspace } from '../lib/whatsapp';
 import type { PageProps } from './Pages';
@@ -31,7 +32,7 @@ export function SchoolWhatsApp(p: PageProps) {
     <div className="wa-toolbar"><div><h2>Atención por WhatsApp</h2><p>{p.school?.name} · {p.school?.siteName || 'Sede principal'}</p></div><Button variant="secondary" icon={RefreshCw} onClick={feed.refresh}>Actualizar</Button></div>
     <nav className="focus-tabs" aria-label="Herramientas de WhatsApp">{[['inbox','Conversaciones'],['connection','Conexión'],['settings','Bot y respuestas']].map(([key,label]) => <button key={key} type="button" aria-current={tab===key?'page':undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
     {(feed.error || error) && <div className="message error" role="alert"><span>{error || feed.error}</span><Button variant="ghost" onClick={feed.refresh}>Reintentar</Button></div>}
-    {feed.loading && !data && <div className="panel" role="status">Cargando la atención de tu institución…</div>}
+    {feed.loading && !data && <PageSkeleton variant="detail" label="Cargando la atención de tu institución…" />}
     {data && <>
       <div className="wa-summary"><span><b>{data.connection?.status === 'connected' ? data.connection.display_phone : 'WhatsApp sin conexión activa'}</b><small>{data.connection?.status === 'connected' ? 'Número de esta sede' : 'Completa la conexión desde la pestaña Conexión'}</small></span><span className="wa-mode"><Bot size={17} aria-hidden="true"/>{data.settings.mode === 'automatic' ? 'Respuestas automáticas activadas' : 'Atención manual'}</span></div>
       {tab==='connection' && <WhatsAppConnection schoolId={schoolId} data={data} onChanged={feed.refresh}/>}

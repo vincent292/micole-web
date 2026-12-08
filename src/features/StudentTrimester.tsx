@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Empty, Field, SectionTitle } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { useAcademicPlanning } from "../lib/useAcademicPlanning";
 import { rpc } from "../lib/repository";
 import { dateLabel } from "../lib/format";
@@ -37,7 +38,11 @@ export function StudentTrimester({schoolId, studentId, subjectId}: {schoolId:str
     <SectionTitle title="Notas de actividades y autoevaluación"/>
     {(feed.error||error)&&<div role="alert" className="message error"><span>{feed.error||error}</span>{feed.error && <Button variant="ghost" onClick={feed.refresh}>Reintentar</Button>}</div>}
     {notice&&<p role="status" className="message info">{notice}</p>}
-    {(feed.loading || feed.refreshing)&&<p role="status">{feed.refreshing ? "Actualizando actividades…" : "Cargando actividades…"}</p>}
+    {feed.loading && !data ? (
+      <PageSkeleton variant="cards" compact label="Cargando actividades…" />
+    ) : feed.refreshing ? (
+      <p className="muted" role="status">Actualizando actividades…</p>
+    ) : null}
     {data && !data.termId && <Empty title="Todavía no hay trimestres disponibles" />}
     {!!data?.termId && <>
       <div className="planning-filters">

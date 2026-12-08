@@ -76,7 +76,13 @@ import {
   X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Avatar, Button, Modal, Skeleton } from "./components/UI";
+import { Avatar, Button, Modal } from "./components/UI";
+import {
+  PageSkeleton,
+  WorkspaceShellSkeleton,
+  routeSkeletonVariant,
+  type PageSkeletonVariant,
+} from "./components/PageSkeleton";
 import { useAppStore } from "./lib/store";
 import {
   liveMode,
@@ -168,15 +174,14 @@ const pageDescriptions: Record<string, string> = {
 const COMMUNITY_ROLES: Role[] = ["director", "teacher", "guardian"];
 const WorkspaceModal = lazy(() => import("./features/Forms").then(module => ({ default: module.WorkspaceModal })));
 
-function WorkspaceLoading({ label }: { label: string }) {
-  return <main className="loading-screen workspace-loading">
-    <span className="visually-hidden" role="status">{label}</span>
-    <div className="workspace-loading-preview">
-      <Skeleton variant="title" />
-      <Skeleton />
-      <div className="workspace-loading-cards"><Skeleton variant="card" /><Skeleton variant="card" /><Skeleton variant="card" /></div>
-    </div>
-  </main>;
+function WorkspaceLoading({
+  label,
+  variant = "dashboard",
+}: {
+  label: string;
+  variant?: PageSkeletonVariant;
+}) {
+  return <WorkspaceShellSkeleton label={label} variant={variant} />;
 }
 
 function platformOverviewStore(store: PageProps["store"]): PageProps["store"] {
@@ -395,7 +400,12 @@ export default function WorkspaceApp() {
   );
   if (publicDemo && !demoRole()) return <DemoAccess />;
   if (liveMode && auth.loading)
-    return <WorkspaceLoading label="Preparando tu espacio…" />;
+    return (
+      <WorkspaceLoading
+        label="Preparando tu espacio…"
+        variant={routeSkeletonVariant(location.pathname)}
+      />
+    );
   if (liveMode && (!auth.identity || !auth.identity.roles.length))
     return <AuthPage auth={auth} store={store} />;
   if (location.pathname === "/login" && !liveMode)
@@ -776,7 +786,12 @@ function Workspace({
   };
   const ownsPageHeading=["timetables","promotion","bolivia","centralizers","schoolCalendar","gradebook"].includes(validPage)||validPage==="classrooms"&&location.search.includes("classroom=");
   if (store.loading || waitingForWhatsApp)
-    return <WorkspaceLoading label="Cargando tu comunidad…" />;
+    return (
+      <WorkspaceLoading
+        label="Cargando tu comunidad…"
+        variant={routeSkeletonVariant(validPage)}
+      />
+    );
   return (
     <SchoolDocumentContext.Provider value={!isPlatform?school:undefined}><div
       className={`app-layout ${institutionalAppearance?'institution-branded':''}`}
@@ -1156,7 +1171,11 @@ function Workspace({
           )}
           {(!liveMode || !store.error) && (
             <div className="workspace-page" key={`${validPage}-${school?.id || "platform"}-${identity.id}`}>
-              <FeatureBoundary key={role} label={currentPageLabel || "este módulo"}>
+              <FeatureBoundary
+                key={role}
+                label={currentPageLabel || "este módulo"}
+                variant={routeSkeletonVariant(validPage)}
+              >
               {validPage==='overview'&&institutionalAppearance&&school&&<section className="institution-welcome">{school.bannerUrl&&<img src={school.bannerUrl} alt=""/>}<div><span>{school.siteName||school.name}</span><h2>{institutionalAppearance.welcome||`Bienvenidos a ${school.name}`}</h2><p>{institutionalAppearance.tagline}</p></div></section>}
               {validPage === "overview" && isPlatform && (
                 <PlatformOverview {...props} store={platformOverviewStore(store)} />
@@ -1313,9 +1332,9 @@ function Workspace({
         />
       )}
       {modal && !["intake", "documents", "studentLogin", "emergency"].includes(modal.type) && (
-        <FeatureBoundary key={`${modal.type}-${modal.id}`} label="el formulario">
+        <FeatureBoundary key={`${modal.type}-${modal.id}`} label="el formulario" variant="form">
           <Suspense fallback={<Modal title="Preparando formulario" onClose={() => setModal(null)} onSubmit={event => event.preventDefault()} submitDisabled>
-            <Skeleton variant="title" /><Skeleton /><Skeleton variant="card" />
+            <PageSkeleton variant="form" compact label="Preparando formulario…" />
           </Modal>}>
             <WorkspaceModal
               type={modal.type}

@@ -1,4 +1,5 @@
 import {Button, Empty, SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {useAcademicPlanning} from '../lib/useAcademicPlanning';
 import type {PageProps} from './Pages';
 interface TeacherDashboard {
@@ -10,7 +11,7 @@ export function TeacherHome(p:PageProps) {
   return <section>
     <SectionTitle title="Materias y tutorías" subtitle="Tus materias, entregas por revisar y paralelos de tutoría."/>
     {workspace.error&&<p role="alert" className="message error">{workspace.error}</p>}
-    {workspace.loading?<p>Cargando tus materias…</p>:<>
+    {workspace.loading&&!workspace.data?<PageSkeleton variant="cards" label="Cargando tus materias…"/>:<>
       {!!workspace.data?.tutorRooms.length&&<section><h2>Mis tutorías</h2><div className="academic-parallel-grid">{workspace.data.tutorRooms.map(room=><article key={room.id} className="panel"><h3>{room.name}</h3><p>{room.students} alumnos · Gestión {room.year}</p><div className="focus-actions">
         <Button onClick={()=>p.go(`classrooms?classroom=${room.id}&tab=records`)}>Consolidado de notas</Button><Button variant="secondary" onClick={()=>p.go(`classrooms?classroom=${room.id}&tab=followup`)}>Seguimiento del paralelo</Button>
       </div></article>)}</div></section>}

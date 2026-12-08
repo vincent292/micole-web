@@ -3,6 +3,7 @@ import {useLocation} from 'react-router-dom';
 import QRCode from 'qrcode';
 import {ArrowLeft,CheckCircle2,Copy,Download,FileUp,Plus,QrCode,Settings2,Users} from 'lucide-react';
 import {Button,ConfirmDialog,Field,Modal,SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {RegistrationForm} from '../components/RegistrationForm';
 import type {PageProps} from './Pages';
 import {rpc} from '../lib/repository';
@@ -44,7 +45,7 @@ export function VirtualEnrollment(p:PageProps){
   <SectionTitle title="Inscripciones" subtitle="Prepara la ficha de cada alumno y acompaña a su familia hasta la confirmación." action={data?.canManage?<Button variant="secondary" icon={Settings2} onClick={()=>setSetup(v=>!v)}>Configurar campaña</Button>:undefined}/>
   {data?.testing&&<div className="registration-pilot"><ShieldNote/> Institución de pruebas · Datos y pagos ficticios</div>}
   {(error||ws.error)&&<p className="message error" role="alert">{error||ws.error}</p>}{notice&&<p className="message success" role="status">{notice}</p>}
-  {ws.loading?<p>Cargando inscripciones…</p>:data&&<>
+  {ws.loading&&!data?<PageSkeleton variant="table" label="Cargando inscripciones…"/>:data&&<>
    {(setup||!campaign)&&data.canManage&&<CampaignSetup key={campaign?.id||'new'} data={data} schoolId={school.id} initial={campaign} onSaved={id=>{setCampaignId(id);setSetup(false);ws.refresh();}}/>}
    {campaign?<>
     <div className="registration-campaign-card"><div><span className="registration-kicker">GESTIÓN {campaign.year}</span><h2>{campaign.title}</h2><p>{campaign.payment_required?`${campaign.concept} · ${money(Number(campaign.amount))}${campaign.simulation?' · Simulación':''}`:'Sin cobro adicional para confirmar'} · {campaign.status==='open'?'Abierta':'Cerrada'}</p></div><div className="registration-counts"><div><b>{data.applications.filter(a=>a.campaignId===campaign.id&&a.status==='confirmed').length}</b><span>Confirmadas</span></div><div><b>{data.applications.filter(a=>a.campaignId===campaign.id&&a.status==='draft').length}</b><span>Por completar</span></div><div><b>{data.applications.filter(a=>a.campaignId===campaign.id&&a.status==='payment_pending').length}</b><span>Por pagar</span></div></div></div>

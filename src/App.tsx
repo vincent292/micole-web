@@ -4,6 +4,11 @@ import { publicDemo, publicDemoUrl } from "./lib/demo-config";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Brand } from "./components/Brand";
+import {
+  PublicPageSkeleton,
+  WorkspaceShellSkeleton,
+  routeSkeletonVariant,
+} from "./components/PageSkeleton";
 const DemoAccess = lazy(() =>
   import("./features/public/DemoAccess").then((module) => ({
     default: module.DemoAccess,
@@ -52,7 +57,7 @@ const legacyPages = new Set([
 export default function App() {
   useSearchMetadata();
   const location = useLocation();
-  if (publicDemo && ["/", "/demo", "/login"].includes(location.pathname)) return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando demostración…</p></main>}><DemoAccess /></Suspense>;
+  if (publicDemo && ["/", "/demo", "/login"].includes(location.pathname)) return <Suspense fallback={<PublicPageSkeleton variant="card" label="Cargando demostración…" />}><DemoAccess /></Suspense>;
   if (!publicDemo && location.pathname === "/demo") return <DemoRedirect />;
   if (location.pathname === "/") {
     if (
@@ -65,23 +70,20 @@ export default function App() {
           replace
         />
       );
-    return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando MiCole…</p></main>}><Landing /></Suspense>;
+    return <Suspense fallback={<PublicPageSkeleton variant="landing" label="Cargando MiCole…" />}><Landing /></Suspense>;
   }
-  if (location.pathname === "/privacidad" || location.pathname === "/privacy-policy") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando política de privacidad…</p></main>}><PrivacyPolicyPage /></Suspense>;
-  if (location.pathname === "/terminos" || location.pathname === "/terms") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando términos de uso…</p></main>}><TermsPage /></Suspense>;
-  if (location.pathname === "/eliminar-cuenta" || location.pathname === "/delete-account") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando eliminación de cuenta…</p></main>}><AccountDeletionPage /></Suspense>;
-  if (location.pathname === "/soporte" || location.pathname === "/support") return <Suspense fallback={<main className="loading-screen"><Brand /><p>Cargando soporte…</p></main>}><SupportPage /></Suspense>;
-  if (location.pathname.startsWith("/pago/")) return <Suspense fallback={<main className="loading-screen">Cargando pago…</main>}><PaymentLinkPage /></Suspense>;
-  if (location.pathname.startsWith('/matricula/')) return <Suspense fallback={<main className="loading-screen">Preparando inscripción…</main>}><RegistrationPage/></Suspense>;
-  if (location.pathname.startsWith("/instituciones/")) return <Suspense fallback={<main className="loading-screen"><Brand /><p>Preparando la institución…</p></main>}><InstitutionPage /></Suspense>;
+  if (location.pathname === "/privacidad" || location.pathname === "/privacy-policy") return <Suspense fallback={<PublicPageSkeleton variant="document" label="Cargando política de privacidad…" />}><PrivacyPolicyPage /></Suspense>;
+  if (location.pathname === "/terminos" || location.pathname === "/terms") return <Suspense fallback={<PublicPageSkeleton variant="document" label="Cargando términos de uso…" />}><TermsPage /></Suspense>;
+  if (location.pathname === "/eliminar-cuenta" || location.pathname === "/delete-account") return <Suspense fallback={<PublicPageSkeleton variant="document" label="Cargando eliminación de cuenta…" />}><AccountDeletionPage /></Suspense>;
+  if (location.pathname === "/soporte" || location.pathname === "/support") return <Suspense fallback={<PublicPageSkeleton variant="document" label="Cargando soporte…" />}><SupportPage /></Suspense>;
+  if (location.pathname.startsWith("/pago/")) return <Suspense fallback={<PublicPageSkeleton variant="card" label="Cargando pago…" />}><PaymentLinkPage /></Suspense>;
+  if (location.pathname.startsWith('/matricula/')) return <Suspense fallback={<PublicPageSkeleton variant="card" label="Preparando inscripción…" />}><RegistrationPage/></Suspense>;
+  if (location.pathname.startsWith("/instituciones/")) return <Suspense fallback={<PublicPageSkeleton variant="landing" label="Preparando la institución…" />}><InstitutionPage /></Suspense>;
   if (location.pathname.startsWith("/inscripcion/"))
     return (
       <Suspense
         fallback={
-          <main className="loading-screen">
-            <Brand />
-            <p>Preparando la ficha…</p>
-          </main>
+          <PublicPageSkeleton variant="card" label="Preparando la ficha…" />
         }
       >
         <FamilyIntakePage />
@@ -101,10 +103,17 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <main className="loading-screen">
-            <Brand />
-            <p>Preparando tu espacio MiCole…</p>
-          </main>
+          location.pathname.startsWith("/app") ? (
+            <WorkspaceShellSkeleton
+              label="Preparando tu espacio MiCole…"
+              variant={routeSkeletonVariant(location.pathname)}
+            />
+          ) : (
+            <PublicPageSkeleton
+              variant="card"
+              label="Preparando tu espacio MiCole…"
+            />
+          )
         }
       >
         <WorkspaceApp />

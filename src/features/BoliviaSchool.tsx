@@ -1,4 +1,5 @@
 import { AcademicCentralizer } from "./AcademicCentralizer";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { officialFields } from "../lib/institutionOfficial";
 import { ArrowRight, FileText, CalendarDays, Users } from "lucide-react";
 import { useState } from "react";
@@ -84,7 +85,7 @@ export function BoliviaSchool(p: PageProps & {initialTab?: string}) {
           {error || ws.error}
         </p>
       )}
-      {ws.loading && !d && <p role="status">Cargando gestión educativa…</p>}
+      {ws.loading && !d && <PageSkeleton variant="form" label="Cargando gestión educativa…" />}
       {d && (
         <>
           <div className="planning-filters">

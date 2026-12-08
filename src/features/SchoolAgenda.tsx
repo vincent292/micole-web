@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Empty, Field, SectionTitle } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { schoolRooms } from "../lib/workspaceFocus";
 import { liveMode } from "../lib/supabase";
 import { useAcademicPlanning } from "../lib/useAcademicPlanning";
@@ -58,7 +59,7 @@ function StudentAgendaReports({ school, student }: PageProps) {
   return <section>
     <SectionTitle title="Reportes que te enviaron"/>
     {reports.error ? <p className="message error" role="alert">{reports.error}</p>
-      : reports.loading ? <p role="status">Cargando reportes…</p>
+      : reports.loading && !reports.data ? <PageSkeleton variant="feed" label="Cargando reportes…" />
       : reports.data?.length ? <div className="observation-list">{reports.data.map(item=>
         <article className="panel observation" key={item.id}>
           <header>

@@ -1,6 +1,7 @@
 import { AttendanceWeekSheet } from "./AttendanceWeekSheet";
 import { AttendancePeriodFields } from "./AttendancePeriodFields";
 import { AttendanceCalendar } from "../components/AttendanceCalendar";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { useAttendanceWeek } from "../lib/useAttendanceWeek";
 import {
   moveAttendanceDay,
@@ -370,8 +371,8 @@ export function StudentAttendance({
           title="Sin aula disponible"
           subtitle="Asigna docentes y estudiantes a un aula para comenzar."
         />
-      ) : loading ? (
-        <p role="status">Cargando asistencia…</p>
+      ) : loading && !data ? (
+        <PageSkeleton variant="matrix" label="Cargando asistencia…" />
       ) : (
         data && (
           <>

@@ -33,7 +33,7 @@
 .affiliates-empty h3 { font: 600 24px/1.4 "Poppins",sans-serif; color: #263238; letter-spacing: -.5px; margin: 10px 0 12px; }
 .affiliates-empty p { color: #61758b; font-size: 14px; line-height: 1.8; margin: 0 0 17px; max-width: 500px; }
 .affiliates-loading { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
-.affiliate-skeleton { height: 170px; border: 1px solid #e3eaf5; border-radius: 18px; background: #f8faff; }
+.affiliate-skeleton { height: 170px; border: 1px solid #e3eaf5; border-radius: 18px; background: linear-gradient(100deg, #e7eef9 22%, #f7faff 48%, #e7eef9 74%); background-size: 260% 100%; animation: ui-shimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 .affiliate-error { display: flex; gap: 15px; justify-content: space-between; align-items: center; padding: 15px 18px; color: #61758b; background: #f8faff; border: 1px solid #e3eaf5; border-radius: 12px; font-size: 12px; }
 .affiliate-error button { display: inline-flex; gap: 6px; align-items: center; font: inherit; color: #2c59cf; border: 0; background: transparent; cursor: pointer; }
 @media (hover:hover) and (pointer:fine) { .affiliate-card:hover { transform: translateY(-3px); border-color: #c6d6fa; box-shadow: 0 8px 28px #3d6ef70b; } }

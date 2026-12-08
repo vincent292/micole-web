@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {Button,Empty,Field,SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {useStudentKardex} from '../lib/useStudentKardex';
 import {kardexKinds,kardexDetail,type KardexKind} from '../lib/studentKardex';
 import {downloadRegistrationBlob} from '../lib/registration';
@@ -8,7 +9,7 @@ export function StudentKardex(p:PageProps){
  const feed=useStudentKardex(p.student!.id,p.school?.id),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  return <section><SectionTitle title="Kárdex del estudiante" subtitle="Su trayectoria por gestión, inscripciones, asistencia, aprendizaje y seguimiento."/>
   <div className="academic-date-filters"><Field label="Gestión" name="kardexYear"><select id="kardexYear" name="kardexYear" aria-label="Gestión" value={feed.year} onChange={e=>feed.setYear(e.target.value)}><option value="">Todas las gestiones</option>{feed.data?.years.map(y=><option key={y} value={y}>{y}</option>)}</select></Field><Field label="Tipo de registro" name="kardexKind"><select id="kardexKind" name="kardexKind" aria-label="Tipo de registro" value={feed.kind} onChange={e=>feed.setKind(e.target.value as KardexKind)}>{Object.entries(kardexKinds).filter(([key])=>key!=='payments'||feed.data?.financialAvailable).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></Field><Button variant="secondary" onClick={feed.reload}>Actualizar historial</Button></div>
-  {feed.error||error?<p role="alert" className="message error">{feed.error||error}</p>:null}{feed.loading?<p>Cargando kárdex…</p>:null}
+  {feed.error||error?<p role="alert" className="message error">{feed.error||error}</p>:null}{feed.loading&&!feed.data?<PageSkeleton variant="detail" label="Cargando kárdex…"/>:null}
   {feed.data&&<><p className="muted">{feed.data.studentName} · Página {feed.page} · {feed.data.events.length} registros. El historial muestra los datos conservados por la institución.</p>
    {!feed.data.academicAvailable&&<p className="message info">Los registros académicos se mostrarán cuando se habilite el acceso. El seguimiento y la información administrativa autorizada siguen disponibles.</p>}
    <Button variant="secondary" disabled={busy||!feed.data.events.length} onClick={()=>{setBusy(true);setError('');void import('../lib/institutionPdf').then(api=>api.studentKardexPdf(p.school!,feed.data!,feed.page)).then(bytes=>downloadRegistrationBlob(bytes as BlobPart,`kardex-${p.student!.id}-pagina-${feed.page}.pdf`,'application/pdf')).catch(e=>setError(e.message)).finally(()=>setBusy(false));}}>Descargar esta página en PDF</Button>

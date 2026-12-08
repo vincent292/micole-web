@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Empty, Field, Modal, SectionTitle } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { rpc } from "../lib/repository";
 import { useAcademicPlanning } from "../lib/useAcademicPlanning";
 import { dateLabel } from "../lib/format";
@@ -69,7 +70,7 @@ export function TrimesterCapture({ schoolId, termId, subjectId, locked, official
   const [correcting, setCorrecting] = useState<FinalRow>();
   const data = request.data;
   if (request.error) return <div className="message error" role="alert"><span>{request.error}</span><Button variant="ghost" onClick={request.refresh}>Reintentar</Button></div>;
-  if (!data) return <p role="status">Cargando notas finales…</p>;
+  if (!data) return <PageSkeleton variant="matrix" label="Cargando notas finales…" />;
   const canEnter = data.open && !locked;
   const missing = data.rows.filter(row => row.self === null).length;
   const sent = data.rows.filter(row => row.submittedAt).length;

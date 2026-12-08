@@ -244,7 +244,7 @@ function Photo({ asset, name }: { asset: MediaAsset; name: string }) {
       {url ? (
         <img src={url} alt={asset.caption} loading="lazy" onLoad={()=>setLoaded(true)}/>
       ) : (
-        <div className="photo-placeholder">{error || "Cargando imagen…"}</div>
+        <div className={`photo-placeholder ${error ? "" : "ui-skeleton"}`.trim()}>{error || <span className="visually-hidden">Cargando imagen…</span>}</div>
       )}
       <div>
         <b>{asset.caption}</b>

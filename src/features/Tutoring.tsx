@@ -9,6 +9,7 @@ import {
   Modal,
   SectionTitle,
 } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import type { PageProps } from "./Pages";
 import { fullName } from "./Pages";
 import { rpc } from "../lib/repository";
@@ -148,8 +149,8 @@ export function Interviews(
           </Button>
         </p>
       )}
-      {ws.loading ? (
-        <p role="status">Cargando entrevistas…</p>
+      {ws.loading && !ws.data ? (
+        <PageSkeleton variant="feed" label="Cargando entrevistas…" />
       ) : !items.length ? (
         <Empty
           title="Sin entrevistas en esta vista"
@@ -675,7 +676,7 @@ export function Tutoring(p: PageProps & { roomId: string; childId?: string }) {
         <Button onClick={ws.refresh}>Reintentar</Button>
       </p>
     );
-  if (!data) return <p role="status">Cargando seguimiento del aula…</p>;
+  if (!data) return <PageSkeleton variant="detail" label="Cargando seguimiento del aula…" />;
   const child = data.students.find((s) => s.id === data.studentId);
   return (
     <section className="tutor-workspace" aria-label="Seguimiento de tutoría">

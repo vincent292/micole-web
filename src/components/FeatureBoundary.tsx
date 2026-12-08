@@ -1,6 +1,6 @@
 import { Component, Suspense, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
 import { Button } from "./UI";
+import { PageSkeleton, type PageSkeletonVariant } from "./PageSkeleton";
 
 class FeatureErrorBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -21,9 +21,11 @@ class FeatureErrorBoundary extends Component<
 export function FeatureBoundary({
   children,
   label,
+  variant = "cards",
 }: {
   children: ReactNode;
   label: string;
+  variant?: PageSkeletonVariant;
 }) {
   return (
     <FeatureErrorBoundary
@@ -39,10 +41,7 @@ export function FeatureBoundary({
     >
       <Suspense
         fallback={
-          <div className="panel" role="status">
-            <RefreshCw className="spin" size={20} aria-hidden="true" />
-            <p>Cargando {label}…</p>
-          </div>
+          <PageSkeleton variant={variant} label={`Cargando ${label}…`} />
         }
       >
         {children}

@@ -8,6 +8,7 @@ import {
   SearchBox,
   SectionTitle,
 } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { AlertIcon } from "./Announcements";
 import type { PageProps } from "./Pages";
 import { rpc } from "../lib/repository";
@@ -268,7 +269,7 @@ function ConnectedTests({ store, identity }: PageProps) {
           subtitle="La aceptación de Firebase no confirma que Android haya mostrado el aviso ni que lo hayas leído."
         />
         {loading && !data ? (
-          <p>Cargando dispositivos y pruebas…</p>
+          <PageSkeleton variant="cards" compact label="Cargando dispositivos y pruebas…" />
         ) : !runs.length ? (
           <Empty
             title="Aún no realizaste pruebas"

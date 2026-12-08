@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {ArrowRight, Plus, Settings2} from 'lucide-react';
 import {Button, Empty, Field, Modal, SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {useAcademicPlanning} from '../lib/useAcademicPlanning';
 import {rpc} from '../lib/repository';
 import {isAcademicAdministrator, type SchoolGrade} from '../lib/academicWorkspace';
@@ -29,7 +30,7 @@ export function AcademicStructure(p: PageProps) {
     <div className="academic-structure-filters"><Field label="Gestión" name="structureYear"><select value={year} onChange={e => {setYear(Number(e.target.value)); setGradeId('');}}>
       {[...new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...(workspace.data?.grades.map(g => g.academic_year) || [])])].sort((a,b) => b-a).map(y => <option key={y}>{y}</option>)}
     </select></Field><Field label="Grado o grupo" name="structureGrade"><select value={gradeId} onChange={e => setGradeId(e.target.value)}><option value="">Todos los grados</option>{grades.map(g => <option value={g.id} key={g.id}>{g.level} · {g.name}</option>)}</select></Field></div>
-    {workspace.loading ? <p>Cargando organización académica…</p> : (selected ? [selected] : grades).map(grade => {
+    {workspace.loading && !workspace.data ? <PageSkeleton variant="cards" label="Cargando organización académica…" /> : (selected ? [selected] : grades).map(grade => {
       const parallels = rooms.filter(r => r.gradeId === grade.id);
       return <section className="academic-grade" key={grade.id}>
         <header><div><small>{grade.level} · Gestión {grade.academic_year}</small><h2>{grade.name}</h2></div>

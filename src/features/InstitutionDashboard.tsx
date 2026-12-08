@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {Button, Empty, Field, SectionTitle} from '../components/UI';
+import {PageSkeleton} from '../components/PageSkeleton';
 import {useAcademicPlanning} from '../lib/useAcademicPlanning';
 import {money} from '../lib/format';
 import {today} from '../lib/billing';
@@ -28,7 +29,7 @@ export function InstitutionDashboard(p: PageProps) {
     <div className="academic-date-filters"><Field label="Desde" name="dashboardFrom" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/>
       <Field label="Hasta" name="dashboardTo" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/><Button variant="secondary" onClick={report.refresh}>Actualizar</Button></div>
     {report.error&&<p className="message error" role="alert">{report.error}</p>}
-    {report.loading?<p>Cargando indicadores…</p>:data&&<>
+    {report.loading&&!data?<PageSkeleton variant="dashboard" label="Cargando indicadores…"/>:data&&<>
       <div className="institution-indicators">{cards.map(card=><button className="panel institution-indicator" key={card.label} onClick={()=>p.go(card.page)}>
         <span>{card.label}</span><strong>{card.value}</strong><small>{card.detail}</small>
       </button>)}</div>

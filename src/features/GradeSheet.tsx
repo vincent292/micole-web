@@ -3,6 +3,7 @@ import {dimensions} from '../lib/academicPlanning';
 import { useLocation } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { Button, Empty, Field, Modal, SectionTitle } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import type { PageProps } from "./Pages";
 import { Gradebook as PeriodsAndCards } from "./SchoolLife";
 import { subjectOptions } from "../lib/learning";
@@ -202,7 +203,7 @@ export function Gradebook(p: PageProps) {
               ? <TrimesterCapture key={`${term.id}:${subject}`} schoolId={p.school.id} termId={term.id} subjectId={subject} locked={closed} official={data.policy?.scheme==="bolivia2026"} onChange={ws.refresh}/>
               : <Empty title="Selecciona un trimestre y una materia asignada" />
           ) : ws.loading && !data ? (
-            <p role="status">Cargando planilla…</p>
+            <PageSkeleton variant="matrix" label="Cargando planilla…" />
           ) : !room ? (
             <Empty
               title="Sin aulas disponibles"

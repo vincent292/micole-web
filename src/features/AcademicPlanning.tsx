@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button, Field, Modal, SectionTitle } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import type { PageProps } from "./Pages";
 import { rpc } from "../lib/repository";
 import { useAcademicPlanning } from "../lib/useAcademicPlanning";
@@ -361,7 +362,7 @@ export function AnnualPromotion(p: PageProps) {
         </p>
       )}
       {ws.loading && !d ? (
-        <p>Cargando gestión…</p>
+        <PageSkeleton variant="table" label="Cargando gestión…" />
       ) : (
         d && (
           <>

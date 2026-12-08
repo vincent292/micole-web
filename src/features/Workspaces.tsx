@@ -1,4 +1,5 @@
 import {StudentKardex} from "./StudentKardex";
+import { PageSkeleton } from "../components/PageSkeleton";
 import {liveMode} from '../lib/supabase';
 import {AcademicStructure} from './AcademicStructure';
 import {SubjectCenter, FamilySubjects} from './SubjectCenter';
@@ -611,7 +612,7 @@ function RecordAttendance(p: PageProps) {
         </p>
       )}
       {loading ? (
-        <p role="status">Cargando historial…</p>
+        <PageSkeleton variant="table" compact label="Cargando historial…" />
       ) : (
         <>
           <div className="attendance-summary">

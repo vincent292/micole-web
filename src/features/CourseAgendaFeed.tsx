@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Empty, Field, Modal } from "../components/UI";
+import { PageSkeleton } from "../components/PageSkeleton";
 import { saveCentralizerFile } from "../lib/academicCentralizer";
 import type { Student } from "../lib/types";
 import { rpc } from "../lib/repository";
@@ -131,7 +132,11 @@ export function CourseAgendaFeed({schoolId, roomId, studentId, subjectId, studen
       </select></Field>
     </div>
     {(ws.error||error&&!correcting&&!opened)&&<div className="message error" role="alert"><span>{ws.error||error}</span>{ws.error && <Button variant="ghost" onClick={ws.refresh}>Reintentar</Button>}</div>}
-    {(ws.loading || ws.refreshing) && <p role="status">{ws.refreshing ? "Actualizando agenda…" : "Cargando agenda…"}</p>}
+    {ws.loading && !data ? (
+      <PageSkeleton variant="feed" label="Cargando agenda…" />
+    ) : ws.refreshing ? (
+      <p className="muted" role="status">Actualizando agenda…</p>
+    ) : null}
     {data && <>
       <div className="planning-actions">
         <span>{summary.length} avisos enviados</span>
