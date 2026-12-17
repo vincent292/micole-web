@@ -260,7 +260,7 @@ export function Directory({
             <span>{visible.length ? `Mostrando ${(currentPage-1)*50+1}–${Math.min(currentPage*50,visible.length)} de ${visible.length}` : "Información de inscripción"}</span>
           </div>
           <div className="responsive-table">
-            <table aria-label="Lista de estudiantes">
+            <table role="table" aria-label="Lista de estudiantes">
               <thead>
                 <tr>
                   <th scope="col">ESTUDIANTE</th>
@@ -271,10 +271,10 @@ export function Directory({
                   <th scope="col" className="student-action-column">ACCIONES</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {shown.map((s) => (
-                  <tr key={s.id}>
-                    <td>
+                  <tr key={s.id} role="row">
+                    <td role="cell">
                       <div className="table-identity">
                         <Avatar name={fullName(s)} />
                         <div>
@@ -320,7 +320,7 @@ export function Directory({
                     <td className="student-detail-column">
                       <Badge status={s.status} />
                     </td>
-                    <td className="student-action-column">
+                    <td role="cell" className="student-action-column">
                       <div className="table-actions student-row-actions">
                         <button className="mini-btn" onClick={()=>go(`studentRecord?student=${encodeURIComponent(s.id)}&returnTo=${encodeURIComponent(location.pathname.split("/app/")[1]+location.search)}`)}>Ver expediente</button>
                         {canEdit && role !== "scheduler" && (

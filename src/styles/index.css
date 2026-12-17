@@ -5163,13 +5163,31 @@ body:has(.app-layout) .sheet-mark select {
   .payment-toolbar .payment-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .payment-filters .search-box, .payment-filters .field:only-child { grid-column: 1 / -1; }
   .payment-filters .field select { font-size: 14px; min-width: 0; }
+  .app-layout .topbar { gap: 8px; }
+  .topbar .top-left, .topbar .breadcrumb { min-width: 0; }
+  .topbar .top-left { flex: 1; gap: 8px; }
+  .topbar .breadcrumb { font-size: 0; }
+  .topbar .breadcrumb > svg { display: none; }
+  .topbar .breadcrumb > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .topbar .mobile-menu, .topbar .top-actions { flex-shrink: 0; }
+  .topbar .top-actions { gap: 8px; }
   .student-directory .student-detail-column, .payment-directory .payment-detail-column { display: none; }
-  .student-directory .student-action-column { width: min(42%, 150px); }
+  .student-directory :is(table, tbody, tbody tr, tbody td:not(.student-detail-column)) { display: block; width: 100%; }
+  .student-directory thead { display: none; }
+  .student-directory tbody tr { padding: 14px 12px; border-top: 1px solid var(--border); }
+  .student-directory tbody td:not(.student-detail-column) { padding: 0; border: 0; }
+  .student-directory .table-identity > div { min-width: 0; }
   .payment-directory .payment-action-column { width: min(44%, 150px); }
   .student-directory .table-identity { align-items: flex-start; gap: 7px; }
   .student-directory .table-identity .avatar { flex: none; }
-  .student-row-actions { justify-content: flex-start; }
-  .student-row-actions .mini-btn:first-child { flex-basis: 100%; }
+  .student-row-actions { justify-content: flex-start; gap: 8px; margin-top: 12px; }
+  .student-row-actions .mini-btn { min-width: 44px; padding-inline: 12px; white-space: normal; }
+  .student-directory .student-compact-details > span { max-width: 100%; overflow-wrap: anywhere; }
   .student-row-actions .mini-btn, .payment-directory .table-actions .btn { min-height: 44px; }
   .row-menu-trigger { min-width: 44px; }
   .student-compact-details, .payment-compact-details { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 8px; }
