@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {BookOpen, CalendarDays, ClipboardList, GraduationCap, Users} from 'lucide-react';
 import {Button, Empty, Field, SectionTitle} from '../components/UI';
 import {PageSkeleton} from '../components/PageSkeleton';
 import {useAcademicPlanning} from '../lib/useAcademicPlanning';
@@ -7,6 +8,14 @@ import {today} from '../lib/billing';
 import type {SchoolMetrics} from '../lib/schoolMetrics';
 import type {PageProps} from './Pages';
 import '../styles/academic-workspace.css';
+
+const directionShortcuts = [
+  {key: 'students', label: 'Lista de estudiantes', icon: Users},
+  {key: 'enrollment', label: 'Inscripciones', icon: ClipboardList},
+  {key: 'classrooms', label: 'Grados y paralelos', icon: BookOpen},
+  {key: 'centralizers', label: 'Centralizadores de notas', icon: GraduationCap},
+  {key: 'schoolCalendar', label: 'Calendario escolar', icon: CalendarDays},
+];
 
 export function InstitutionDashboard(p: PageProps) {
   const [from,setFrom]=useState(today().slice(0,7)+'-01'),[to,setTo]=useState(today());
@@ -23,8 +32,19 @@ export function InstitutionDashboard(p: PageProps) {
     {label:'Alumnos con notas bajas',value:String(data.summary.studentsAtRisk),detail:'Resultados completos bajo la nota mínima',page:'classrooms'},
   ]:[];
   const ranked=[...(data?.subjects||[])].filter(s=>s.average!=null).sort((a,b)=>Number(a.average)-Number(b.average));
+  const hasCentralizers = p.store.data.classrooms.some(
+    room => room.schoolId === p.school?.id && room.boliviaRegular,
+  );
   return <section className="institution-dashboard">
-    <div className="direction-shortcuts" aria-label="Accesos de Dirección">{[['students','Lista de estudiantes'],['enrollment','Inscripciones'],['classrooms','Grados y paralelos'],['centralizers','Centralizadores de notas'],['schoolCalendar','Calendario escolar']].filter(([key])=>key!=='centralizers'||p.store.data.classrooms.some(room=>room.schoolId===p.school?.id&&room.boliviaRegular)).map(([key,label])=><Button key={key} variant="secondary" onClick={()=>p.go(key)}>{label}</Button>)}</div>
+    <div className="direction-shortcuts" role="group" aria-label="Accesos rápidos de Dirección">
+      {directionShortcuts
+        .filter(({key}) => key !== 'centralizers' || hasCentralizers)
+        .map(({key, label, icon}) => (
+          <Button key={key} variant="secondary" icon={icon} onClick={() => p.go(key)}>
+            {label}
+          </Button>
+        ))}
+    </div>
     <SectionTitle title="Indicadores de la institución" subtitle="Matrícula, asistencia, rendimiento académico y situación de cobros de tu institución."/>
     <div className="academic-date-filters"><Field label="Desde" name="dashboardFrom" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/>
       <Field label="Hasta" name="dashboardTo" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/><Button variant="secondary" onClick={report.refresh}>Actualizar</Button></div>

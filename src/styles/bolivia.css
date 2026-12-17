@@ -2,7 +2,6 @@
 .academic-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
 .academic-overview-card{display:grid;gap:12px;text-align:left;font:inherit;color:#30465d;cursor:pointer;margin:0}.academic-overview-card strong{font-size:16px}.academic-overview-card span{font-size:13px;color:#60758a}.academic-overview-card:hover{border-color:#3d6ef7}.academic-overview-card:focus-visible{outline:3px solid #3d6ef7;outline-offset:3px}
 .centralizer-table{margin-top:20px}.centralizer-table caption{text-align:left;font-weight:600;padding:12px 0}.centralizer-table th,.centralizer-table td{white-space:nowrap}.grade-below-minimum{color:#a92036!important;background:#fff1f2;font-weight:700}
-.direction-shortcuts{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
 
 .bolivia-school>.planning-filters .field{max-width:280px}.bolivia-panel .planning-filters{margin-top:18px}.bolivia-panel details{font-size:13px;color:#5b6f84}
 @media(max-width:600px){.institution-dashboard .academic-date-filters .field{flex:1 1 100%;min-width:0}.institution-dashboard .academic-date-filters .btn{width:100%}}
