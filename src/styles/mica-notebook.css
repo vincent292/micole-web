@@ -1,0 +1,183 @@
+.mica-notebook {
+  margin-block: 20px;
+  overflow-wrap: anywhere;
+}
+
+.mica-notebook-intro {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.mica-notebook-intro > svg {
+  flex: none;
+  color: var(--blue);
+}
+
+.mica-notebook-intro > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.mica-notebook-intro :is(h2, p) {
+  margin: 0;
+}
+
+.mica-notebook-intro p {
+  margin-top: 5px;
+  color: var(--muted);
+}
+
+.mica-notebook-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.mica-notebook .mica-notebook-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(14px, 2.5vw, 24px);
+}
+
+.mica-notebook-panel :is(h3, p, .field, .section-title) {
+  margin: 0;
+}
+
+.mica-notebook-panel :is(select, input, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mica-notebook-panel input[type="file"] {
+  width: 100%;
+}
+
+.mica-notebook .btn {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.mica-notebook-actions, .mica-notebook-formats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mica-notebook-formats {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+
+.mica-notebook-formats legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.mica-notebook-formats label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mica-notebook-formats label:has(:checked) {
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
+
+.mica-notebook-source, .mica-notebook-status, .mica-notebook-sections details {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.mica-notebook-status, .mica-notebook-source {
+  background: var(--bg, #f4f7ff);
+}
+
+.mica-notebook summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-weight: 600;
+}
+
+.mica-notebook summary ~ * {
+  margin-top: 10px;
+}
+
+.mica-notebook-files, .mica-notebook-sections {
+  display: grid;
+  gap: 10px;
+}
+
+.mica-notebook-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mica-notebook-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mica-notebook-files span {
+  min-width: 0;
+}
+
+.mica-slide-preview {
+  display: grid;
+  align-content: center;
+  min-height: 220px;
+  gap: 12px;
+  padding: clamp(18px, 4vw, 38px);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--blue);
+  background: var(--surface, #fff);
+}
+
+.mica-slide-preview p {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mica-slide-preview h3 {
+  font-size: clamp(20px, 3vw, 32px);
+}
+
+.mica-slide-preview > div {
+  white-space: pre-wrap;
+  font-size: clamp(14px, 2vw, 20px);
+}
+
+.mica-slide-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 230px;
+  object-fit: contain;
+  justify-self: start;
+}
+
+@media (max-width: 900px) {
+  .mica-notebook-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

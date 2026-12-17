@@ -1,6 +1,6 @@
 import {StudentTrimester} from "./StudentTrimester";
 import {liveMode} from "../lib/supabase";
-import {useState} from 'react';
+import {lazy, Suspense, useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {ArrowLeft, BookOpen, Plus} from 'lucide-react';
 import {Button, Empty, Field, Modal, SectionTitle} from '../components/UI';
@@ -20,12 +20,16 @@ import {AgendaPeriodFields} from './AgendaPeriodFields';
 import type {AttendancePeriod} from '../lib/studentAttendance';
 import type {PageProps} from './Pages';
 
+const MicaNotebook = lazy(() => import('./MicaNotebook'));
+
 export function SubjectCenter(p: PageProps & {roomId:string;subjectId:string}) {
   const params=new URLSearchParams(useLocation().search),section=params.get('section')||'assignments';
   const room=p.store.data.classrooms.find(r=>r.id===p.roomId);
   const subject=room&&classroomWork(p.store.data,room,p.identity,p.role).find(s=>s.id===p.subjectId);
   if(!subject)return <Empty title="Materia no disponible"/>;
   const sections=[['assignments','Tareas y entregas'],['gradebook','Notas'],['materials','Materiales'],['attendance','Asistencia'],['followup','Seguimiento'],['notice','Comunicados'],['event','Calendario'],['message','Mensajes']];
+  const notebookRole = subject.canWrite && p.school && (p.role === 'teacher' || p.role === 'director') ? p.role : null;
+  if (notebookRole) sections.splice(3, 0, ['mica', 'Cuaderno de Mica']);
   return <section>
     <Button variant="ghost" icon={ArrowLeft} onClick={()=>p.go(`classrooms?classroom=${p.roomId}`)}>Volver al paralelo</Button>
     <SectionTitle title={subjectName(p.store.data,p.subjectId)} subtitle={`${room?.name} · ${subject.canWrite?'Materia a tu cargo':'Consulta de tutoría'}`}/>
@@ -35,6 +39,11 @@ export function SubjectCenter(p: PageProps & {roomId:string;subjectId:string}) {
       <SectionTitle title="Materiales de la materia" action={subject.canWrite&&<Button icon={Plus} onClick={()=>p.open('subjectMaterials')}>Publicar materiales</Button>}/>
       <SubjectMaterials {...p} roomId={p.roomId} subjectId={p.subjectId} canWrite={subject.canWrite}/>
     </>}
+    {section==='mica'&&notebookRole&&p.school&&<Suspense fallback={<p role="status">Cargando cuaderno…</p>}>
+      <MicaNotebook key={`${p.identity.id}:${p.identity.support?.id||''}:${notebookRole}:${p.school.id}:${p.roomId}:${p.subjectId}`}
+        schoolId={p.school.id} roomId={p.roomId} subjectId={p.subjectId} role={notebookRole}
+        allowDemo={!liveMode || !!p.identity.testing || p.identity.support?.mode==='test'}/>
+    </Suspense>}
     {section==='attendance'&&<SubjectAttendance {...p}/>}
     {section==='followup'&&<AcademicFollowup {...p}/>}
     {['notice','message','event'].includes(section)&&<SubjectPosts {...p} kind={section as 'notice'|'message'|'event'}/>}
