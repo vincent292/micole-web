@@ -156,6 +156,11 @@
   flex: none;
 }
 
+.enrollment-kpi-icon svg {
+  display: block;
+  flex: none;
+}
+
 .enrollment-kpi-icon.is-confirmed {
   background: #e5f3eb;
   color: #246245;
@@ -171,7 +176,7 @@
   color: #8b6104;
 }
 
-.enrollment-kpi-item b {
+.enrollment-kpi-item > div > b {
   display: block;
   font-family: Poppins, Inter, sans-serif;
   font-size: 22px;
@@ -179,7 +184,7 @@
   color: #263238;
 }
 
-.enrollment-kpi-item span {
+.enrollment-kpi-item > div > span {
   display: block;
   font-size: 12px;
   color: #65758a;
