@@ -2,9 +2,6 @@ import { test, expect } from "@playwright/test";
 
 test.use({ reducedMotion: "reduce" });
 
-const ARTIFACT_DIR =
-  process.env.PLAYWRIGHT_SCREENSHOT_DIR || "test-results";
-
 test("Panel de Secretaría y buscador institucional — estados y acciones preservadas (1440px)", async ({
   page,
 }) => {
@@ -25,7 +22,7 @@ test("Panel de Secretaría y buscador institucional — estados y acciones prese
 
   // Screenshot 1440px — main panel
   await page.screenshot({
-    path: `${ARTIFACT_DIR}/inscripciones-etapa2-1440-panel.png`,
+    path: test.info().outputPath("inscripciones-etapa2-1440-panel.png"),
     fullPage: true,
   });
 
@@ -57,7 +54,7 @@ test("Panel de Secretaría y buscador institucional — estados y acciones prese
 
   // Screenshot 1440px — homonyms search state
   await page.screenshot({
-    path: `${ARTIFACT_DIR}/inscripciones-etapa2-1440-homonimos.png`,
+    path: test.info().outputPath("inscripciones-etapa2-1440-homonimos.png"),
     fullPage: false,
   });
 
@@ -162,7 +159,7 @@ test("Validación responsive sin scroll horizontal en 320, 390, 440, 768, 1024 y
 
     if (vp.width === 440) {
       await page.screenshot({
-        path: `${ARTIFACT_DIR}/inscripciones-etapa2-440-panel.png`,
+        path: test.info().outputPath("inscripciones-etapa2-440-panel.png"),
         fullPage: true,
       });
 
@@ -178,7 +175,7 @@ test("Validación responsive sin scroll horizontal en 320, 390, 440, 768, 1024 y
         false,
       );
       await page.screenshot({
-        path: `${ARTIFACT_DIR}/inscripciones-etapa2-440-homonimos.png`,
+        path: test.info().outputPath("inscripciones-etapa2-440-homonimos.png"),
         fullPage: true,
       });
     }

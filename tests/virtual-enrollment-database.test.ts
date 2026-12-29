@@ -370,3 +370,114 @@ it('la familia conserva las reglas de acceso académico y recibe el seguimiento 
  await expect(rpc('student_academic_summary',[student],mother)).rejects.toThrow('acceso académico');
  expect((await rpc('student_observation_workspace',[null,student,null],mother))).toHaveLength(1);
 });
+
+const searchStudent = (query: string, by = 'name', user = director, cursor: string | null = null) =>
+  rpc('registration_search_v2', [school, campaign, query, by, cursor], user);
+
+async function addSearchStudents() {
+  await q(`
+    insert into students(id, school_id, classroom_id, first_name, last_name, birth_date, rude,
+      identity_number, mother_email, allergies, status)
+    values
+      ($1,$4,$5,'Gabriel','López Demo','2016-02-12','000-80730101','009841010-1A','guardian@example.test','Información privada de prueba','active'),
+      ($2,$4,$6,'Gabriel','López Demo','2015-01-01','00080730102','A12','','','active'),
+      ($3,$7,$8,'Gabriel','López Otra Sede','2016-01-01','00080730101','009841010-1A','','','active')
+  `, [id(800), id(801), id(802), school, roomA, roomB, other, realRoom]);
+}
+
+it('busca homónimos por nombre y apellidos con tildes y proyecta solo los datos de selección', async () => {
+  await addSearchStudents();
+  const result = await searchStudent(' Lopez   Gabriel ');
+  expect(result).toEqual({
+    ok: true,
+    data: {
+      kind: 'needs_review',
+      candidates: [
+        { studentId: id(800), displayName: 'Gabriel López Demo', classroomId: roomA, classroomName: 'Inicial A',
+          birthYear: 2016, rudeMasked: '••••0101', ciMasked: '••••101A' },
+        { studentId: id(801), displayName: 'Gabriel López Demo', classroomId: roomB, classroomName: 'Inicial B',
+          birthYear: 2015, rudeMasked: '••••0102', ciMasked: '••••' },
+      ],
+    },
+  });
+});
+
+it('compara RUDE y CI completos, conserva ceros y respeta el complemento', async () => {
+  await addSearchStudents();
+  for (const [query, by] of [['000 8073-0101', 'rude'], ['009841010-1a', 'ci']]) {
+    expect(await searchStudent(query, by)).toMatchObject({
+      ok: true, data: { kind: 'results', candidates: [{ studentId: id(800) }] },
+    });
+  }
+  const empty = { ok: true, data: { kind: 'none', candidates: [] } };
+  expect(await searchStudent('80730101', 'rude')).toEqual(empty);
+  expect(await searchStudent('009841010', 'ci')).toEqual(empty);
+  for (const [query, by] of [['', 'name'], ['%', 'name'], ['a', 'name'], ['---', 'ci'], ['abc', 'other'], ['a'.repeat(161), 'name']]) {
+    expect(await searchStudent(query, by)).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  }
+});
+
+it('devuelve solo la solicitud de la campaña indicada, con vencimientos separados y sin secretos', async () => {
+  await addSearchStudents();
+  await rpc('create_registration_application', [id(810), campaign, roomA, {}, false, id(800)]);
+  const invited = await rpc('registration_invite', [id(810), 'guardian@example.test', 'mother', true]);
+  const application = (await searchStudent('00080730101', 'rude')).data.candidates[0].application;
+  expect(application).toEqual({
+    id: id(810), campaignId: campaign, studentId: id(800), status: 'draft', revision: invited.application.revision,
+    classroom: { id: roomA, name: 'Inicial A' },
+    reservation: { state: 'existing_seat', until: null },
+    invite: { state: 'valid', until: invited.application.expiresAt },
+  });
+  await q(`update aulanexo_private.registration_applications
+    set status = 'cancelled', token_hash = null where id = $1`, [id(810)]);
+  expect((await searchStudent('00080730101', 'rude')).data.candidates[0].application).toMatchObject({
+    status: 'cancelled', invite: { state: 'unavailable', until: null },
+    reservation: { state: 'not_required', until: null },
+  });
+  const nextCampaign = id(811);
+  await q(`insert into aulanexo_private.registration_campaigns(id, school_id, year, title, created_by)
+    values ($1, $2, $3, 'Nueva gestión', $4)`, [nextCampaign, school, year + 1, director]);
+  const differentCampaign = await rpc('registration_search_v2', [school, nextCampaign, '00080730101', 'rude', null]);
+  expect(differentCampaign.data.candidates[0]).not.toHaveProperty('application');
+});
+
+it('restringe la búsqueda a la institución, a Secretaría habilitada y a los paralelos de la delegación', async () => {
+  await addSearchStudents();
+  await q('update students set classroom_id = null where id = $1', [id(801)]);
+  const accessDenied = { code: '42501' };
+  await expect(as(null, () => q('select public.registration_search_v2($1,$2,$3,$4)',
+    [school, campaign, 'Gabriel', 'name']), 'anon')).rejects.toMatchObject(accessDenied);
+  await expect(searchStudent('Gabriel', 'name', mother)).rejects.toMatchObject(accessDenied);
+  await expect(searchStudent('Gabriel', 'name', realDirector)).rejects.toMatchObject(accessDenied);
+  await expect(rpc('registration_search_v2', [other, campaign, 'Gabriel', 'name', null])).rejects.toMatchObject(accessDenied);
+  await expect(searchStudent('Gabriel', 'name', teacher)).rejects.toMatchObject(accessDenied);
+
+  await enableSecretary();
+  expect((await searchStudent('Gabriel', 'name', stranger)).data.candidates.map((s: { studentId: string }) => s.studentId))
+    .toEqual([id(800), id(801)]);
+
+  await rpc('set_registration_delegate', [campaign, teacher, true, false]);
+  expect((await searchStudent('Gabriel', 'name', teacher)).data.candidates.map((s: { studentId: string }) => s.studentId))
+    .toEqual([id(800)]);
+  await rpc('set_registration_delegate', [campaign, teacher, false, false]);
+  await expect(searchStudent('Gabriel', 'name', teacher)).rejects.toMatchObject(accessDenied);
+
+  await q("update schools set status = 'inactive' where id = $1", [school]);
+  await expect(searchStudent('Gabriel')).rejects.toMatchObject(accessDenied);
+});
+
+it('pagina resultados sin repetir candidatos y reconoce homónimos que quedan en páginas distintas', async () => {
+  await q(`
+    insert into students(id, school_id, classroom_id, first_name, last_name)
+    select ('ad000000-0000-4000-8000-' || lpad((900 + n)::text,12,'0'))::uuid, $1, $2, 'Lucía', 'Flores Demo'
+    from generate_series(0, 20) n
+  `, [school, roomA]);
+  const first = await searchStudent('Lucia Flores');
+  expect(first.data.kind).toBe('needs_review');
+  expect(first.data.candidates).toHaveLength(20);
+  expect(first.data.nextCursor).toBe(id(919));
+  const rest = await searchStudent('Lucia Flores', 'name', director, first.data.nextCursor);
+  expect(rest.data.kind).toBe('needs_review');
+  expect(rest.data.candidates.map((s: { studentId: string }) => s.studentId)).toEqual([id(920)]);
+  expect(rest.data).not.toHaveProperty('nextCursor');
+});
